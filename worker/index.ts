@@ -118,7 +118,14 @@ async function route(request: Request, env: Env, db: Database) {
   }
   if (url.pathname === "/api/version/check") {
     if (request.method !== "GET") return json({ error: "请求方法无效" }, 405);
-    return json(await checkLatestRelease());
+    const release = await checkLatestRelease();
+    const response = json(release);
+    if (release.latest_version && url.searchParams.get("version") === APP_VERSION) {
+      // Reuse a successful check only for the same installed build and credentials.
+      response.headers.set("Cache-Control", "private, max-age=3600");
+      response.headers.set("Vary", "Cookie, Authorization");
+    }
+    return response;
   }
   if (url.pathname === "/api/proxy-settings/test") {
     if (request.method !== "POST") return json({ error: "请求方法无效" }, 405);

@@ -74,4 +74,13 @@ describe("checkLatestRelease", () => {
     }, "0.1.0", 1);
     expect(networkErr.note).toContain("无法连接");
   });
+
+  it("links to the exact tag even without a v prefix", async () => {
+    const result = await checkLatestRelease(
+      async () => Response.json({ tag_name: "1.2.3", html_url: `${RELEASES_PAGE_URL}/latest` }),
+      "1.2.2",
+    );
+    expect(result.has_update).toBe(true);
+    expect(result.release_url).toBe(`${RELEASES_PAGE_URL}/tag/1.2.3`);
+  });
 });

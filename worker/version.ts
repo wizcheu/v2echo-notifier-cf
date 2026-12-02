@@ -4,13 +4,11 @@ import {
   compareVersions,
   LATEST_RELEASE_API_URL,
   normalizeVersion,
-  RELEASE_REPO,
   RELEASES_PAGE_URL,
 } from "../shared/version";
 import type { UpstreamFetch } from "./types";
 
 const MAX_RELEASE_BYTES = 65536;
-const RELEASE_URL_PREFIX = `https://github.com/${RELEASE_REPO}/releases/`;
 
 async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
   const reader = response.body?.getReader();
@@ -35,10 +33,7 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
   return text + decoder.decode();
 }
 
-/**
- * Manually query GitHub Releases for the latest published notifier version.
- * Never called automatically in background Cron or page loads.
- */
+/** Read the latest published full release from the notifier's public repository. */
 export async function checkLatestRelease(
   fetcher: UpstreamFetch = fetch,
   currentVersion = APP_VERSION,
@@ -119,11 +114,10 @@ export async function checkLatestRelease(
 
   const data = payload as {
     tag_name?: unknown;
-    html_url?: unknown;
     published_at?: unknown;
   } | null;
-  const latest =
-    typeof data?.tag_name === "string" ? normalizeVersion(data.tag_name) : null;
+  const tag = typeof data?.tag_name === "string" ? data.tag_name.trim() : "";
+  const latest = normalizeVersion(tag);
   if (!latest) {
     return {
       current_version: currentVersion,
@@ -136,10 +130,6 @@ export async function checkLatestRelease(
     };
   }
 
-  const releaseUrl =
-    typeof data?.html_url === "string" && data.html_url.startsWith(RELEASE_URL_PREFIX)
-      ? data.html_url
-      : `${RELEASE_URL_PREFIX}tag/v${latest}`;
   const publishedAt =
     typeof data?.published_at === "string" && !Number.isNaN(Date.parse(data.published_at))
       ? data.published_at
@@ -150,7 +140,7 @@ export async function checkLatestRelease(
     current_version: currentVersion,
     latest_version: latest,
     has_update: cmp === -1,
-    release_url: releaseUrl,
+    release_url: `${RELEASES_PAGE_URL}/tag/${encodeURIComponent(tag)}`,
     published_at: publishedAt,
     checked_at: now,
   };

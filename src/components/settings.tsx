@@ -9,6 +9,7 @@ import {
   UserCog,
 } from 'lucide-react'
 import { time, useStore } from '@/lib/api'
+import type { ReleaseCheckState } from '@/hooks/use-release-check'
 import {
   validCheckHours,
   validCheckIntervals,
@@ -93,7 +94,7 @@ function currentSettingsTab(): SettingsTab {
   )
 }
 
-export function Settings() {
+export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) {
   const data = useStore((state) => state.data)!
   const s = data.notifier
   const action = useStore((state) => state.action)
@@ -544,11 +545,8 @@ export function Settings() {
                 >
                   <Quota />
                 </SettingsSection>
-                <SettingsSection
-                  title="版本与更新"
-                  description="查看当前运行的助手版本，并按需检查 GitHub 官方新版本。"
-                >
-                  <VersionInfo />
+                <SettingsSection title="版本与更新">
+                  <VersionInfo releaseCheck={releaseCheck} />
                 </SettingsSection>
               </>
             )}

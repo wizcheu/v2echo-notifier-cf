@@ -4,7 +4,7 @@
 
 - 管理员用 `ADMIN_TOKEN` 换取 30 天 `HttpOnly` 会话；写操作要求同源 `Origin` 与 `X-Notifier-Request: 1`（接口调用可用 `Authorization: Bearer <ADMIN_TOKEN>`）。
 - 构建期将 `APP_VERSION`（默认取 `package.json`，发版时按 Tag 注入）写入前后端。已鉴权的 `GET /api/accounts/:id/state` 返回 `version`；匿名 `GET /api/app/v1/health` 仅返回 `{"status":"ok"}`。
-- `GET /api/version/check`（需管理员鉴权）仅在用户手动点击「检查更新」时直连 GitHub Releases API，保持浏览器 `connect-src 'self'` CSP 不变。
+- 管理台打开或重新可见时经已鉴权的 `GET /api/version/check?version=<当前版本>` 检查 GitHub 最新正式版。Worker 直连 GitHub；浏览器按部署版本和登录凭据缓存成功结果 1 小时。手动检查会跳过缓存，Cron 不查版本。
 
 ## 多账号与隔离
 

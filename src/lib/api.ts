@@ -78,9 +78,11 @@ async function send<T>(
   method = "GET",
   body?: unknown,
   operationPath = path,
+  cache?: RequestCache,
 ): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
+    cache,
     credentials: "same-origin",
     headers: {
       "X-Notifier-Request": "1",
@@ -114,6 +116,7 @@ export async function request<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  cache?: RequestCache,
 ): Promise<T> {
   const current = useStore.getState();
   // A version includes both the admin session and account selection. Check before
@@ -127,7 +130,7 @@ export async function request<T>(
     ? `/accounts/${current.selectedAccountId}${path}`
     : path;
   try {
-    const result = await send<T>(target, method, body, path);
+    const result = await send<T>(target, method, body, path, cache);
     if (useStore.getState().requestVersion !== requestVersion)
       throw new Error("账号或登录状态已变更");
     return result;

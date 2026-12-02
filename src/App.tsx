@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { AlertCircle, LogIn, PauseCircle, RefreshCw } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, LogIn, PauseCircle, RefreshCw } from 'lucide-react'
 import { ThemeProvider } from '@/context/theme-provider'
 import { AccentProvider } from '@/context/accent-provider'
 import { DirectionProvider } from '@/context/direction-provider'
 import { LayoutProvider } from '@/context/layout-provider'
+import { useReleaseCheck } from '@/hooks/use-release-check'
 import { getCookie } from '@/lib/cookies'
 import { useStore } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -214,6 +215,8 @@ function Dashboard() {
     useStore()
   const [page, setPage] = useState<Page>(currentPage)
   const [hash, setHash] = useState(currentHash)
+  const releaseCheck = useReleaseCheck()
+  const release = releaseCheck.result
 
   useEffect(() => {
     const changed = () => {
@@ -231,8 +234,21 @@ function Dashboard() {
         <AppSidebar hash={hash} />
         <SidebarInset className="@container/content overflow-x-clip">
           <Header fixed>
-            <Search className="me-auto" />
+            <Search className="me-auto sm:flex-initial" />
             <HeaderStatusCue />
+            {release?.has_update && release.latest_version && (
+              <Button asChild variant="secondary" size="sm" className="text-xs">
+                <a
+                  href={release.release_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`前往 GitHub 查看新版本 v${release.latest_version}`}
+                >
+                  有新版<span className="hidden lg:inline">v{release.latest_version}</span>
+                  <ArrowUpRight className="hidden size-3.5 sm:inline" />
+                </a>
+              </Button>
+            )}
             <ThemeSwitch />
             <ConfigDrawer />
             <ProfileDropdown />
@@ -292,7 +308,7 @@ function Dashboard() {
                   ) : page === 'checks' ? (
                     <Records view="checks" />
                   ) : (
-                    <Settings />
+                    <Settings releaseCheck={releaseCheck} />
                   )}
                 </div>
               )}
