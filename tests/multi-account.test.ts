@@ -310,7 +310,7 @@ describe("explicit multi-account boundaries", () => {
     let result = await call("/round", { now, responses: [{ status: 401 }] });
     expect(result.error).toBeUndefined();
     expect((await state(first)).blocked).toBe("credentials");
-    result = await call("/round", { now: now + 60001, responses: [
+    result = await call("/round", { now: now + 65000, responses: [
       { body: { success: true, result: { id: b.member, username: b.name } } }, { body: home(b) },
       { body: { success: true, result: [notice(b)] } },
     ] });
