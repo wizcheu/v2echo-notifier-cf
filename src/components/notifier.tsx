@@ -28,7 +28,11 @@ import { MetricCard } from '@/components/metric-card'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge, type StatusTone } from '@/components/status-badge'
 import { EventDetailDialog, EventTypeIcon } from '@/components/notifier-event'
-import { eventLabel, eventStatusMeta } from '@/components/notifier-labels'
+import {
+  eventLabel,
+  eventStatusMeta,
+  notifierIssue,
+} from '@/components/notifier-labels'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -100,8 +104,8 @@ export default function Notifier() {
   const credentialsReady =
     data.credentials.cookie && data.credentials.pat && s.storage_ready
   const needsSetup = !credentialsReady || !paired || !s.verified_at
-  const errors = [s.scan_error, s.relay_error, s.watches.error].filter(Boolean)
-  const needsAttention = Boolean(s.blocked) || errors.length > 0
+  const issue = notifierIssue(s)
+  const needsAttention = issue !== null
   const canToggleService =
     Boolean(s.enabled) || (s.storage_ready && Boolean(s.binding_id) && !s.blocked)
 
@@ -111,8 +115,8 @@ export default function Notifier() {
     { label: '个人通知扫描', until: s.scan_until },
   ].filter((item) => item.until > data.now)
 
-  const serviceBadge: { label: string; tone: StatusTone } = needsAttention
-    ? { label: '需要处理', tone: 'danger' }
+  const serviceBadge: { label: string; tone: StatusTone } = issue
+    ? { label: issue.badgeLabel, tone: 'danger' }
     : needsSetup
       ? { label: '待完成配置', tone: 'warning' }
       : !s.enabled
@@ -250,37 +254,28 @@ export default function Notifier() {
               <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
               刷新
             </Button>
-            {(needsSetup || needsAttention) && (
+            {(issue || needsSetup) && (
               <Button
                 size="sm"
                 onClick={() => {
-                  window.location.hash =
-                    s.blocked === 'pairing'
+                  window.location.hash = issue
+                    ? issue.actionHref
+                    : credentialsReady
                       ? 'settings-devices'
-                      : needsSetup
-                        ? 'settings-accounts'
-                        : 'settings-notifications'
+                      : 'settings-accounts'
                 }}
               >
-                {needsSetup ? '完成配置' : '去处理'}
+                {issue ? issue.actionLabel : '完成配置'}
               </Button>
             )}
           </>
         }
       />
 
-      {needsAttention && (
+      {issue && (
         <Alert variant="destructive">
-          <AlertTitle>
-            {s.blocked === 'pairing'
-              ? 'App 配对已失效，请重新配对'
-              : '通知服务存在异常'}
-          </AlertTitle>
-          <AlertDescription>
-            {errors.length
-              ? errors.join('；')
-              : '请检查账号凭据或设备连接状态。'}
-          </AlertDescription>
+          <AlertTitle>{issue.title}</AlertTitle>
+          <AlertDescription>{issue.detail}</AlertDescription>
         </Alert>
       )}
 

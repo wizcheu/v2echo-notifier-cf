@@ -374,7 +374,7 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                   title="当前账号验证与凭据"
                   description="凭据加密保存在服务端，仅用于当前选中的账号。"
                 >
-                  {!credentialsReady && (
+                  {!credentialsReady ? (
                     <Alert variant="destructive">
                       <AlertTitle>访问凭据尚未就绪</AlertTitle>
                       <AlertDescription>
@@ -383,7 +383,22 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                           : '请先在 Cloudflare Secrets 配置 NOTIFIER_KEY，再保存访问凭据。'}
                       </AlertDescription>
                     </Alert>
-                  )}
+                  ) : s.blocked === 'credentials' ? (
+                    <Alert variant="destructive">
+                      <AlertTitle>访问凭据已失效</AlertTitle>
+                      <AlertDescription>
+                        {s.scan_error ||
+                          '当前账号的 V2EX Cookie 或 PAT 已失效，请更新凭据或重新验证。'}
+                      </AlertDescription>
+                    </Alert>
+                  ) : s.blocked === 'deleting' ? (
+                    <Alert variant="destructive">
+                      <AlertTitle>账号删除尚未完成</AlertTitle>
+                      <AlertDescription>
+                        请在上方已连接账号列表中重试删除以完成撤销。
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
                   <SettingsRow
                     label={s.username ? `@${s.username}` : '尚未验证 V2EX 账号'}
                     description={
@@ -424,6 +439,12 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                       <AlertDescription>
                         请在下方重新生成配对二维码并扫码连接。
                       </AlertDescription>
+                    </Alert>
+                  )}
+                  {!pairingInvalid && s.watches.error && (
+                    <Alert variant="destructive">
+                      <AlertTitle>关注规则同步异常</AlertTitle>
+                      <AlertDescription>{s.watches.error}</AlertDescription>
                     </Alert>
                   )}
                   {watchAuthMissing && (

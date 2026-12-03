@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useStore } from '@/lib/api'
+import { APP_VERSION } from '../../../shared/version'
 import { BrandMark } from '@/components/brand-mark'
 import { UserAvatar } from '@/components/user-avatar'
 import {
@@ -61,6 +62,7 @@ function AccountSwitcher() {
   const selectedAccountId = useStore((state) => state.selectedAccountId)
   const selectAccount = useStore((state) => state.selectAccount)
   const accountsPending = useStore((state) => state.accountsPending)
+  const version = useStore((state) => state.data?.version) || APP_VERSION
 
   return (
     <SidebarMenu>
@@ -76,8 +78,14 @@ function AccountSwitcher() {
               </div>
               <div className="grid flex-1 text-start text-sm leading-tight">
                 <span className="truncate font-semibold">V2Echo</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  通知助手
+                <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                  <span className="truncate">通知助手</span>
+                  <span aria-hidden="true" className="opacity-50">
+                    ·
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums">
+                    v{version}
+                  </span>
                 </span>
               </div>
               <ChevronsUpDown className="ms-auto size-4 opacity-60" />

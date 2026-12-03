@@ -1,4 +1,4 @@
-import type { NotificationRecord } from '../../shared/contracts'
+import type { NotificationRecord, NotifierState } from '../../shared/contracts'
 import type { StatusTone } from '@/components/status-badge'
 
 export const kinds: Record<string, string> = {
@@ -65,4 +65,102 @@ export function eventStatusMeta(event: NotificationRecord): {
           ? 'warning'
           : 'neutral'
   return { label, tone }
+}
+
+export type NotifierIssue = {
+  badgeLabel: string
+  title: string
+  detail: string
+  headerHref: string
+  actionHref: string
+  actionLabel: string
+  blocking: boolean
+}
+
+export function notifierIssue(s: NotifierState): NotifierIssue | null {
+  const errors = [s.scan_error, s.relay_error, s.watches.error].filter(Boolean)
+
+  if (s.blocked === 'pairing') {
+    return {
+      badgeLabel: '需重新配对',
+      title: 'App 配对已失效，请重新配对',
+      detail: errors.join('；') || '推送连接已失效，请在「设备配对」重新扫码连接。',
+      headerHref: 'settings-devices',
+      actionHref: 'settings-devices',
+      actionLabel: '重新配对',
+      blocking: true,
+    }
+  }
+
+  if (s.blocked === 'credentials') {
+    return {
+      badgeLabel: '凭据需更新',
+      title: '访问凭据已失效',
+      detail: errors.join('；') || 'V2EX Cookie 或 PAT 已失效，请更新凭据或重新验证。',
+      headerHref: 'settings-accounts',
+      actionHref: 'settings-accounts',
+      actionLabel: '更新凭据',
+      blocking: true,
+    }
+  }
+
+  if (s.blocked === 'deleting') {
+    return {
+      badgeLabel: '删除未完成',
+      title: '账号删除尚未完成',
+      detail: errors.join('；') || '该账号正在移除中，请在「账号与凭据」重试删除。',
+      headerHref: 'settings-accounts',
+      actionHref: 'settings-accounts',
+      actionLabel: '前往处理',
+      blocking: true,
+    }
+  }
+
+  if (s.blocked) {
+    return {
+      badgeLabel: '账号异常',
+      title: '账号状态异常',
+      detail: errors.join('；') || '请检查账号凭据或设备连接状态。',
+      headerHref: 'settings-accounts',
+      actionHref: 'settings-accounts',
+      actionLabel: '前往处理',
+      blocking: true,
+    }
+  }
+
+  if (!errors.length) return null
+
+  if (s.scan_error) {
+    return {
+      badgeLabel: '检查异常',
+      title: '最近一次检查失败',
+      detail: errors.join('；'),
+      headerHref: 'overview',
+      actionHref: 'checks-scan',
+      actionLabel: '查看检查日志',
+      blocking: false,
+    }
+  }
+
+  if (s.relay_error) {
+    return {
+      badgeLabel: '推送异常',
+      title: '推送投递存在异常',
+      detail: errors.join('；'),
+      headerHref: 'overview',
+      actionHref: 'notifications',
+      actionLabel: '查看推送记录',
+      blocking: false,
+    }
+  }
+
+  return {
+    badgeLabel: '关注同步异常',
+    title: '关注规则同步异常',
+    detail: errors.join('；'),
+    headerHref: 'overview',
+    actionHref: 'settings-devices',
+    actionLabel: '查看设备配对',
+    blocking: false,
+  }
 }

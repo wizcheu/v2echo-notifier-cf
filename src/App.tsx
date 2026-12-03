@@ -18,6 +18,7 @@ import { ConfigDrawer } from '@/components/config-drawer'
 import { BrandMark } from '@/components/brand-mark'
 import { AccountManagement } from '@/components/accounts'
 import { HttpProxySettings } from '@/components/http-proxy-settings'
+import { notifierIssue } from '@/components/notifier-labels'
 import { PageHeader } from '@/components/page-header'
 import { Toaster } from '@/components/toaster'
 import { Spinner } from '@/components/ui/spinner'
@@ -180,33 +181,36 @@ function Connecting() {
   )
 }
 
-function HeaderStatusCue() {
+function HeaderStatusCue({ page }: { page: Page }) {
   const data = useStore((s) => s.data)
   if (!data) return null
   const s = data.notifier
-  const hasError = Boolean(
-    s.blocked || s.scan_error || s.relay_error || s.watches.error
-  )
-  if (hasError) {
+  const issue = notifierIssue(s)
+  if (issue) {
+    const targetHash =
+      page === 'overview' ? issue.actionHref : issue.headerHref
     return (
-      <a
-        href={
-          s.blocked === 'pairing'
-            ? '#settings-devices'
-            : '#settings-accounts'
-        }
-        className="hidden h-8 shrink-0 items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 sm:inline-flex dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950/80"
-      >
-        <AlertCircle className="size-3.5" aria-hidden="true" />
-        需要处理
-      </a>
+      <Tooltip delayDuration={200}>
+        <TooltipTrigger asChild>
+          <a
+            href={`#${targetHash}`}
+            className="hidden h-8 shrink-0 items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 sm:inline-flex dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950/80"
+          >
+            <AlertCircle className="size-3.5" aria-hidden="true" />
+            {issue.badgeLabel}
+          </a>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6} className="max-w-xs">
+          {issue.detail}
+        </TooltipContent>
+      </Tooltip>
     )
   }
   if (!s.enabled && s.binding_id) {
     return (
       <a
         href="#settings-notifications"
-        className="hidden h-8 shrink-0 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 sm:inline-flex dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80"
+        className="hidden h-8 shrink-0 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 sm:inline-flex dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80"
       >
         <PauseCircle className="size-3.5" aria-hidden="true" />
         服务已暂停
@@ -275,7 +279,7 @@ function Dashboard() {
           <Header fixed>
             <Search className="sm:flex-initial" />
             <div className="ms-auto flex shrink-0 items-center gap-2">
-              <HeaderStatusCue />
+              <HeaderStatusCue page={page} />
               {release && <HeaderUpdateCue release={release} />}
               <div className="flex items-center gap-1">
                 <ThemeSwitch />
