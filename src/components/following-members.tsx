@@ -500,7 +500,7 @@ export default function FollowingMembers() {
       )}
 
       {/* Member Feed DataTable */}
-      <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="overflow-hidden rounded-xl border bg-card">
         {!feed ? (
           <div className="p-4">
             <EmptyState

@@ -29,22 +29,38 @@ export function VersionInfo({ releaseCheck }: { releaseCheck: ReleaseCheckState 
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+    <div
+      className={cn(
+        'flex flex-col gap-3.5 rounded-xl border bg-card p-4 sm:p-5',
+        updateVersion &&
+          'border-violet-300/80 bg-violet-50/35 dark:border-violet-400/35 dark:bg-violet-500/[0.06]'
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium">当前版本</span>
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums">
+            <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums">
               v{currentVersion}
             </code>
-            {result?.latest_version && !result.has_update && (
-              compareVersions(currentVersion, result.latest_version) === 0
-                ? <StatusBadge tone="success">已是最新</StatusBadge>
-                : <StatusBadge>高于正式版 v{result.latest_version}</StatusBadge>
-            )}
+            {updateVersion ? (
+              <StatusBadge tone="brand" className="tabular-nums">
+                <span
+                  className="size-1.5 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]"
+                  aria-hidden="true"
+                />
+                有新版 v{updateVersion}
+              </StatusBadge>
+            ) : result?.latest_version ? (
+              compareVersions(currentVersion, result.latest_version) === 0 ? (
+                <StatusBadge tone="success">已是最新</StatusBadge>
+              ) : (
+                <StatusBadge>高于正式版 v{result.latest_version}</StatusBadge>
+              )
+            ) : null}
           </div>
           {result && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground tabular-nums">
               上次检查：{time(result.checked_at)}
             </p>
           )}
@@ -65,7 +81,7 @@ export function VersionInfo({ releaseCheck }: { releaseCheck: ReleaseCheckState 
               target="_blank"
               rel="noreferrer"
             >
-              {updateVersion ? `前往更新 v${updateVersion}` : '发行说明'}
+              {updateVersion ? `查看 v${updateVersion}` : '发行说明'}
               <ArrowUpRight className="size-3.5" />
             </a>
           </Button>
@@ -83,19 +99,29 @@ export function VersionInfo({ releaseCheck }: { releaseCheck: ReleaseCheckState 
       )}
 
       {updateVersion && (
-        <div className="space-y-2 border-t pt-3">
-          <p className="text-xs text-muted-foreground">在本机助手目录运行</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="rounded bg-muted px-2 py-1 font-mono text-xs">
-              {updateCommand}
-            </code>
+        <div className="flex flex-col gap-2 border-t border-violet-200/70 pt-3.5 dark:border-violet-400/20">
+          <p className="text-xs text-muted-foreground">
+            在本机助手目录运行以原地升级
+          </p>
+          <div className="flex items-center justify-between gap-2 rounded-lg border bg-background/90 ps-3 pe-1.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5 font-mono text-xs">
+              <span className="text-muted-foreground select-none" aria-hidden="true">
+                $
+              </span>
+              <code className="min-w-0 truncate select-all">{updateCommand}</code>
+            </div>
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
+              className="h-7 shrink-0 px-2.5 text-xs"
               onClick={() => void handleCopy()}
             >
-              {copied ? <Check /> : <Copy />}
-              {copied ? '已复制' : '复制命令'}
+              {copied ? (
+                <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
+              {copied ? '已复制' : '复制'}
             </Button>
           </div>
         </div>

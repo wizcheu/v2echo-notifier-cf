@@ -30,14 +30,14 @@ export function PageHeader({
             {title}
           </h1>
           {description && (
-            <p className="text-muted-foreground">{description}</p>
+            <p className="text-sm text-muted-foreground">{description}</p>
           )}
         </div>
         {actions && (
           <div className="flex items-center gap-2">{actions}</div>
         )}
       </div>
-      {separator && <Separator className="my-4 lg:my-6" />}
+      {separator && <Separator className="my-4 lg:my-5" />}
     </div>
   )
 }

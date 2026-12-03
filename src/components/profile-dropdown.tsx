@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bell, LogOut, Smartphone, UserCog } from 'lucide-react'
 import { useStore } from '@/lib/api'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { UserAvatar } from '@/components/user-avatar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -22,8 +22,8 @@ export function ProfileDropdown() {
   const busy = useStore((state) => state.busy)
   const logout = useStore((state) => state.logout)
   const current = accounts.find((account) => account.id === selectedAccountId)
-  const username = current?.username || data?.notifier.username || 'V2EX'
-  const name = current?.username ? `@${current.username}` : '待配置账号'
+  const username = current?.username || data?.notifier.username || ''
+  const name = username ? `@${username}` : '待配置账号'
   const avatar = current?.avatar_url || undefined
 
   return (
@@ -33,14 +33,14 @@ export function ProfileDropdown() {
           <Button
             variant="ghost"
             aria-label="账号菜单"
-            className="relative size-8 rounded-full"
+            className="relative size-8 rounded-full p-0"
           >
-            <Avatar className="size-8">
-              {avatar && <AvatarImage src={avatar} alt={name} />}
-              <AvatarFallback>
-                {username.slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
+            <UserAvatar
+              src={avatar}
+              name={username || '待配置账号'}
+              unconfigured={!username}
+              className="size-8 rounded-full"
+            />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-52" align="end">

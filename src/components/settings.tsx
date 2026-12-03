@@ -187,14 +187,11 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
     if (saved) setScheduleDraft({})
   }
 
+  const hasUpdate = Boolean(releaseCheck.result?.has_update)
+
   return (
     <div className="flex flex-col">
-      <PageHeader
-        large
-        title="设置"
-        description="按职责管理通知策略、账号凭据、接收设备与系统诊断。"
-        separator
-      />
+      <PageHeader large title="设置" separator />
 
       <div className="flex flex-1 flex-col gap-6 lg:flex-row lg:gap-10">
         <aside className="lg:sticky lg:top-20 lg:w-48 lg:shrink-0 lg:self-start">
@@ -212,6 +209,12 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                     <div className="flex items-center gap-2.5">
                       <item.icon className="size-4" />
                       <span>{item.label}</span>
+                      {item.value === 'advanced' && hasUpdate && (
+                        <span
+                          className="size-1.5 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]"
+                          aria-hidden="true"
+                        />
+                      )}
                     </div>
                   </SelectItem>
                 ))}
@@ -235,12 +238,19 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                     buttonVariants({ variant: 'ghost', size: 'sm' }),
                     'h-9 justify-start gap-2.5 px-3 font-medium',
                     active
-                      ? 'bg-muted text-foreground hover:bg-muted'
-                      : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                      ? 'bg-accent text-foreground hover:bg-accent'
+                      : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
                   )}
                 >
                   <item.icon className="size-4" />
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.value === 'advanced' && hasUpdate && (
+                    <span
+                      title="有可用新版本"
+                      aria-label="有可用新版本"
+                      className="ms-auto size-2 shrink-0 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]"
+                    />
+                  )}
                 </button>
               )
             })}
@@ -248,99 +258,111 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
         </aside>
 
         <div className="min-w-0 flex-1">
-          <div key={tab} className="animate-page-in flex flex-col gap-8">
+          <div key={tab} className="animate-page-in flex flex-col gap-7">
             {tab === 'notifications' && (
               <>
-                <SettingsSection
-                  title="通知服务"
-                  description="控制当前账号的定时检查与推送总开关。"
-                >
+                <SettingsSection title="通知服务">
                   <SettingsRow
-                    label="启用自动检查与推送"
+                    label="自动检查与推送"
                     description={
                       !s.enabled &&
                       !(s.storage_ready && Boolean(s.binding_id) && !s.blocked)
                         ? '请先完成账号验证与 App 配对后再开启。'
-                        : '关闭后暂停自动抓取与提醒，仍可手动查看缓存。'
+                        : undefined
                     }
                   >
                     <NotificationServiceSwitch />
                   </SettingsRow>
                 </SettingsSection>
 
-                <SettingsSection
-                  title="检查时段与频率"
-                  description="北京时间运行窗口及三类内容的常规检查间隔。"
-                >
-                  <CheckSchedule
-                    draft={scheduleDraft}
-                    onChange={setScheduleDraft}
-                  />
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      disabled={busy || !scheduleDirty || !scheduleValid}
-                      onClick={() => void saveSchedule()}
-                    >
-                      {saving && <RefreshCw className="size-3.5 animate-spin" />}
-                      保存策略
-                    </Button>
-                    {scheduleDirty && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy || saving}
-                        onClick={resetSchedule}
-                      >
-                        还原
-                      </Button>
-                    )}
+                <SettingsSection title="检查时段与频率" description="北京时间">
+                  <div className="overflow-hidden rounded-xl border bg-card">
+                    <CheckSchedule
+                      draft={scheduleDraft}
+                      onChange={setScheduleDraft}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/25 px-4 py-3 sm:px-5">
+                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        {scheduleDirty ? (
+                          <>
+                            <span
+                              className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                              aria-hidden="true"
+                            />
+                            <span className="text-foreground">有未保存的更改</span>
+                          </>
+                        ) : (
+                          '无新增自动降频，遇到限流或异常自动退避'
+                        )}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        {scheduleDirty && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy || saving}
+                            onClick={resetSchedule}
+                          >
+                            还原
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          disabled={busy || !scheduleDirty || !scheduleValid}
+                          onClick={() => void saveSchedule()}
+                        >
+                          {saving && (
+                            <RefreshCw className="size-3.5 animate-spin" />
+                          )}
+                          保存策略
+                        </Button>
+                      </div>
+                    </div>
                   </div>
                 </SettingsSection>
 
-                <SettingsSection
-                  title="测试推送"
-                  description="发送一条测试通知以验证 APNs 链路，不影响真实未读数。"
-                >
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <Select
-                      value={testKind}
-                      onValueChange={setTestKind}
-                      disabled={busy}
-                    >
-                      <SelectTrigger
-                        id="test-kind"
-                        aria-label="测试通知类型"
-                        className="h-9 w-full sm:w-56"
+                <SettingsSection title="测试推送">
+                  <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Select
+                        value={testKind}
+                        onValueChange={setTestKind}
+                        disabled={busy}
                       >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {testKinds.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      variant="outline"
-                      disabled={busy || !canTest}
-                      onClick={() =>
-                        void action('/notifier/test', 'POST', {
-                          kind: testKind,
-                        })
-                      }
-                    >
-                      <Send className="size-3.5" />
-                      发送测试通知
-                    </Button>
-                  </div>
-                  {!canTest && (
+                        <SelectTrigger
+                          id="test-kind"
+                          aria-label="测试通知类型"
+                          className="h-9 w-full sm:w-56"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {testKinds.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        variant="outline"
+                        disabled={busy || !canTest}
+                        onClick={() =>
+                          void action('/notifier/test', 'POST', {
+                            kind: testKind,
+                          })
+                        }
+                      >
+                        <Send className="size-3.5" />
+                        发送测试通知
+                      </Button>
+                    </div>
                     <p className="text-xs text-muted-foreground">
-                      需要完成设备配对并开启通知服务后才可发送测试通知。
+                      {canTest
+                        ? '仅验证 APNs 投递链路，不影响真实未读数。'
+                        : '完成设备配对并开启通知服务后可发送测试通知。'}
                     </p>
-                  )}
+                  </div>
                 </SettingsSection>
               </>
             )}

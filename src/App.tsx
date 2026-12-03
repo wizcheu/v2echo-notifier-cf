@@ -34,6 +34,12 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import type { VersionCheckResult } from '../shared/contracts'
 
 const Records = lazy(() => import('@/components/notifier-records'))
 const WatchedTopics = lazy(() => import('@/components/watched-topics'))
@@ -189,7 +195,7 @@ function HeaderStatusCue() {
             ? '#settings-devices'
             : '#settings-accounts'
         }
-        className="hidden items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 sm:inline-flex dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950/80"
+        className="hidden h-8 shrink-0 items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 sm:inline-flex dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950/80"
       >
         <AlertCircle className="size-3.5" aria-hidden="true" />
         需要处理
@@ -200,7 +206,7 @@ function HeaderStatusCue() {
     return (
       <a
         href="#settings-notifications"
-        className="hidden items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 sm:inline-flex dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80"
+        className="hidden h-8 shrink-0 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 sm:inline-flex dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80"
       >
         <PauseCircle className="size-3.5" aria-hidden="true" />
         服务已暂停
@@ -208,6 +214,39 @@ function HeaderStatusCue() {
     )
   }
   return null
+}
+
+function HeaderUpdateCue({ release }: { release: VersionCheckResult }) {
+  if (!release.has_update || !release.latest_version) return null
+  return (
+    <Tooltip delayDuration={250}>
+      <TooltipTrigger asChild>
+        <a
+          href={release.release_url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`有新版本 v${release.latest_version}，前往 GitHub 查看发行说明`}
+          className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-violet-300/90 bg-violet-100/75 ps-2.5 pe-2 text-xs font-medium text-violet-900 shadow-2xs transition-[background-color,border-color,transform] duration-150 hover:border-violet-400 hover:bg-violet-100 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-100 dark:hover:border-violet-400/65 dark:hover:bg-violet-500/30"
+        >
+          <span className="relative flex size-2 shrink-0" aria-hidden="true">
+            <span className="absolute inline-flex size-full rounded-full bg-[#6C5CE7]/60 motion-safe:animate-ping dark:bg-[#A79BFA]/60" />
+            <span className="relative inline-flex size-2 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]" />
+          </span>
+          <span>有新版</span>
+          <span className="hidden rounded-full bg-violet-600/12 px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold text-violet-800 tabular-nums sm:inline-flex dark:bg-violet-300/15 dark:text-violet-100">
+            v{release.latest_version}
+          </span>
+          <ArrowUpRight
+            className="size-3.5 shrink-0 text-violet-600 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 dark:text-violet-300"
+            aria-hidden="true"
+          />
+        </a>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6} className="tabular-nums">
+        当前 v{release.current_version} → 最新 v{release.latest_version} · 查看发行说明
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 function Dashboard() {
@@ -231,27 +270,19 @@ function Dashboard() {
   return (
     <LayoutProvider>
       <SidebarProvider defaultOpen={getCookie('sidebar_state') !== 'false'}>
-        <AppSidebar hash={hash} />
+        <AppSidebar hash={hash} hasUpdate={Boolean(release?.has_update)} />
         <SidebarInset className="@container/content overflow-x-clip">
           <Header fixed>
-            <Search className="me-auto sm:flex-initial" />
-            <HeaderStatusCue />
-            {release?.has_update && release.latest_version && (
-              <Button asChild variant="secondary" size="sm" className="text-xs">
-                <a
-                  href={release.release_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`前往 GitHub 查看新版本 v${release.latest_version}`}
-                >
-                  有新版<span className="hidden lg:inline">v{release.latest_version}</span>
-                  <ArrowUpRight className="hidden size-3.5 sm:inline" />
-                </a>
-              </Button>
-            )}
-            <ThemeSwitch />
-            <ConfigDrawer />
-            <ProfileDropdown />
+            <Search className="sm:flex-initial" />
+            <div className="ms-auto flex shrink-0 items-center gap-2">
+              <HeaderStatusCue />
+              {release && <HeaderUpdateCue release={release} />}
+              <div className="flex items-center gap-1">
+                <ThemeSwitch />
+                <ConfigDrawer />
+                <ProfileDropdown />
+              </div>
+            </div>
           </Header>
           <Main className="flex flex-col">
             <Suspense

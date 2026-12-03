@@ -23,8 +23,8 @@ export function MetricCard({
   const content = (
     <Card
       className={cn(
-        'gap-2 py-4 transition-[border-color,background-color,box-shadow] duration-150',
-        href && 'group hover:border-foreground/20 hover:bg-accent/25',
+        'gap-2 py-4 transition-[border-color,background-color] duration-150',
+        href && 'group hover:border-foreground/15 hover:bg-muted/30',
         className
       )}
     >
@@ -36,7 +36,7 @@ export function MetricCard({
           {Icon && <Icon className="size-4" aria-hidden="true" />}
           {href && (
             <ArrowUpRight
-              className="size-3.5 -translate-x-0.5 opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100"
+              className="size-3.5 -translate-x-0.5 opacity-0 transition-[transform,opacity] duration-150 group-hover:translate-x-0 group-hover:opacity-100"
               aria-hidden="true"
             />
           )}
@@ -60,7 +60,10 @@ export function MetricCard({
   )
 
   return href ? (
-    <a href={`#${href}`} className="block rounded-xl focus-visible:outline-none">
+    <a
+      href={`#${href}`}
+      className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
       {content}
     </a>
   ) : (

@@ -78,7 +78,7 @@ export function Quota() {
           return (
             <div
               key={row.label}
-              className="flex flex-col gap-2 rounded-lg border bg-card p-3.5"
+              className="flex flex-col gap-2 rounded-xl border bg-card p-4"
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-muted-foreground">
@@ -110,7 +110,7 @@ export function Quota() {
         })}
       </div>
 
-      <div className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2">
+      <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:px-5">
         <div className="space-y-0.5">
           <p className="text-xs text-muted-foreground">今日 V2EX API 请求</p>
           <p className="text-sm font-medium tabular-nums">

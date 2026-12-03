@@ -17,7 +17,7 @@ export function WatchPairing() {
 
   if (!watches.clients.length) {
     return (
-      <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+      <div className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
         暂无授权管理关注规则的设备。扫描下方配对二维码即可自动授权。
       </div>
     )
@@ -30,7 +30,7 @@ export function WatchPairing() {
           <span>已授权设备</span>
           <span className="tabular-nums">{watches.clients.length} 台</span>
         </div>
-        <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
           {watches.clients.map((client) => (
             <li
               key={client.id}

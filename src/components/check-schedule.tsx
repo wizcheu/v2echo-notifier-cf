@@ -6,7 +6,7 @@ import {
   type CheckPolicy,
 } from '../../shared/check-schedule'
 import { useStore } from '@/lib/api'
-import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -71,21 +71,29 @@ export function CheckSchedule({
     )
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="space-y-3">
+    <div className="flex flex-col divide-y">
+      <div className="space-y-3.5 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label className="text-sm font-medium">每日运行时段</Label>
-          <div className="flex flex-wrap gap-1.5">
+          <div
+            role="group"
+            aria-label="运行时段预设"
+            className="inline-flex items-center rounded-lg bg-muted p-0.5"
+          >
             {windowPresets.map((preset) => {
               const active = start === preset.start && end === preset.end
               return (
-                <Button
+                <button
                   key={preset.label}
                   type="button"
-                  size="sm"
-                  variant={active ? 'secondary' : 'ghost'}
-                  className="h-7 px-2 text-xs tabular-nums"
                   disabled={busy}
+                  aria-pressed={active}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition-[background-color,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-50',
+                    active
+                      ? 'bg-background text-foreground shadow-2xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
                   onClick={() =>
                     onChange({
                       ...draft,
@@ -95,7 +103,7 @@ export function CheckSchedule({
                   }
                 >
                   {preset.label}
-                </Button>
+                </button>
               )
             })}
           </div>
@@ -115,7 +123,11 @@ export function CheckSchedule({
                 onChange({ ...draft, check_start_hour: Number(value) })
               }
             >
-              <SelectTrigger id="check-start-hour" aria-label="开始时刻" className="w-full">
+              <SelectTrigger
+                id="check-start-hour"
+                aria-label="开始时刻"
+                className="w-full tabular-nums"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -145,7 +157,7 @@ export function CheckSchedule({
                 id="check-end-hour"
                 aria-label="结束时刻"
                 aria-invalid={!validHours || undefined}
-                className="w-full"
+                className="w-full tabular-nums"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -170,13 +182,8 @@ export function CheckSchedule({
         ) : null}
       </div>
 
-      <div className="space-y-3">
-        <div>
-          <Label className="text-sm font-medium">常规检查间隔</Label>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            帖子无新增时自动降频，遇到限流或异常时自动退避。
-          </p>
-        </div>
+      <div className="space-y-3.5 p-4 sm:p-5">
+        <Label className="text-sm font-medium">常规检查间隔</Label>
         <div className="grid gap-3 sm:grid-cols-3">
           {intervalFields.map(({ key, label, options }) => (
             <div key={key} className="grid gap-1.5">
@@ -197,7 +204,7 @@ export function CheckSchedule({
                   id={`interval-${key}`}
                   aria-label={label}
                   aria-invalid={!valid || undefined}
-                  className="w-full"
+                  className="w-full tabular-nums"
                 >
                   <SelectValue />
                 </SelectTrigger>

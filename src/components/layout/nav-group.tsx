@@ -97,11 +97,17 @@ function SidebarMenuLink({ item, hash }: { item: NavItem; hash: string }) {
         <a href={`#${item.href}`} onClick={() => setOpenMobile(false)}>
           {item.icon && <item.icon />}
           <span>{item.title}</span>
-          {item.badge !== undefined && (
+          {item.badge !== undefined ? (
             <NavBadge title={item.badgeTitle} variant={item.badgeVariant}>
               {item.badge}
             </NavBadge>
-          )}
+          ) : item.dot ? (
+            <span
+              title={item.dotTitle}
+              aria-label={item.dotTitle}
+              className="ms-auto size-2 shrink-0 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]"
+            />
+          ) : null}
         </a>
       </SidebarMenuButton>
     </SidebarMenuItem>

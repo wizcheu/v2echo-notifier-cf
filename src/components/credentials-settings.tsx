@@ -149,7 +149,7 @@ export function CredentialsSettings({
 
   if (!ready) {
     return (
-      <div className="rounded-lg border bg-card p-4">
+      <div className="rounded-xl border bg-card p-4 sm:p-5">
         <CredentialsForm
           inline
           isCoolingDown={isCoolingDown}
@@ -161,7 +161,7 @@ export function CredentialsSettings({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 sm:px-5">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">访问凭据</span>

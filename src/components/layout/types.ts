@@ -15,6 +15,8 @@ export type NavItem = {
   badge?: string | number
   badgeTitle?: string
   badgeVariant?: 'default' | 'destructive'
+  dot?: boolean
+  dotTitle?: string
   items?: NavSubItem[]
   match?: (hash: string) => boolean
 }

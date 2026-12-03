@@ -336,7 +336,7 @@ function MessagesView({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="overflow-hidden rounded-xl border bg-card">
         {pending && !page ? (
           <TableSkeleton rows={7} withAvatar />
         ) : items.length ? (

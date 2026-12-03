@@ -375,7 +375,7 @@ export default function WatchedTopics() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="overflow-hidden rounded-xl border bg-card">
         {!topics.length ? (
           <div className="p-4">
             <EmptyState

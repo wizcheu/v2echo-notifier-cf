@@ -349,8 +349,8 @@ function RecordsView({ view }: { view: View }) {
   const title = view === 'checks' ? '检查日志' : '推送记录'
   const description =
     view === 'checks'
-      ? '定时与手动检查的执行结果，点击条目查看细节。'
-      : '推送通知的投递状态，点击条目查看完整内容与回执。'
+      ? '定时与手动检查的执行结果'
+      : '推送通知的投递状态与回执'
   const checkErrorItems = data.notifier.check_errors.filter(
     (item) => item.count > 0
   )
@@ -606,7 +606,7 @@ function RecordsView({ view }: { view: View }) {
 
       <div
         aria-busy={loading}
-        className="overflow-hidden rounded-lg border bg-card"
+        className="overflow-hidden rounded-xl border bg-card"
       >
         {loading && !page ? (
           <TableSkeleton rows={7} withAvatar={view === 'deliveries'} />

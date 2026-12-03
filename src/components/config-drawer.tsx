@@ -224,7 +224,7 @@ function AccentConfig() {
             >
               <span
                 className={cn(
-                  'flex size-8 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition-all duration-150',
+                  'flex size-8 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition-[transform,box-shadow] duration-150 group-focus-visible:ring-2 group-focus-visible:ring-ring',
                   selected
                     ? 'scale-105 ring-2 ring-ring'
                     : 'ring-1 ring-border group-hover:scale-105 group-hover:ring-ring/60'

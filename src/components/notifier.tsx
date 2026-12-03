@@ -14,6 +14,7 @@ import {
 import {
   Bar,
   BarChart,
+  CartesianGrid,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -416,19 +417,23 @@ export default function Notifier() {
               <div className="h-[228px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} barCategoryGap="24%">
+                    <CartesianGrid
+                      vertical={false}
+                      strokeDasharray="3 3"
+                      stroke="var(--border)"
+                      strokeOpacity={0.75}
+                    />
                     <XAxis
                       dataKey="day"
                       tickLine={false}
                       axisLine={false}
-                      fontSize={12}
-                      stroke="#888888"
+                      tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
                     />
                     <YAxis
                       tickLine={false}
                       axisLine={false}
                       width={46}
-                      fontSize={12}
-                      stroke="#888888"
+                      tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
                       tickFormatter={(value: number) => format(value)}
                     />
                     <Tooltip
@@ -467,12 +472,7 @@ export default function Notifier() {
 
         <Card className="gap-4 py-5 lg:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-            <div>
-              <CardTitle>最近通知</CardTitle>
-              <CardDescription className="mt-1">
-                点击条目查看推送内容与回执
-              </CardDescription>
-            </div>
+            <CardTitle>最近通知</CardTitle>
             <Button variant="ghost" size="sm" asChild>
               <a href="#notifications" className="text-muted-foreground">
                 全部
@@ -537,7 +537,7 @@ export default function Notifier() {
               <a
                 key={channel.id}
                 href={`#${channel.href}`}
-                className="group flex flex-col gap-1.5 px-5 py-4 transition-colors hover:bg-muted/40"
+                className="group flex flex-col gap-1.5 px-5 py-4 transition-colors hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-medium">{channel.name}</span>

@@ -22,19 +22,19 @@ export function Header({ className, fixed, children, ...props }: HeaderProps) {
   return (
     <header
       className={cn(
-        'z-40 h-14 transition-shadow duration-150',
+        'z-40 h-14 border-b border-transparent transition-[border-color] duration-150',
         fixed && 'header-fixed peer/header sticky top-0 w-[inherit]',
-        offset > 10 && fixed ? 'border-b shadow-xs' : 'shadow-none',
+        offset > 8 && fixed && 'border-border/80',
         className
       )}
       {...props}
     >
       <div
         className={cn(
-          'relative flex h-full items-center gap-3 px-4 sm:gap-4',
-          offset > 10 &&
+          'relative flex h-full items-center gap-2.5 px-4 sm:gap-3',
+          offset > 8 &&
             fixed &&
-            'after:absolute after:inset-0 after:-z-10 after:bg-background/80 after:backdrop-blur-md'
+            'after:absolute after:inset-0 after:-z-10 after:bg-background/85 after:backdrop-blur-md md:after:rounded-t-xl'
         )}
       >
         <SidebarTrigger variant="outline" className="size-8 shrink-0 max-md:size-8" />

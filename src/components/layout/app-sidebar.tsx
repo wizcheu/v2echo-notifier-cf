@@ -71,7 +71,7 @@ function AccountSwitcher() {
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <div className="flex aspect-square size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-sm ring-1 ring-black/5">
+              <div className="flex aspect-square size-8 shrink-0 items-center justify-center">
                 <BrandMark className="size-8" />
               </div>
               <div className="grid flex-1 text-start text-sm leading-tight">
@@ -113,6 +113,7 @@ function AccountSwitcher() {
                   <UserAvatar
                     src={account.avatar_url || undefined}
                     name={account.username || '待配置账号'}
+                    unconfigured={!account.username}
                     className="size-6"
                   />
                   <div className="min-w-0 flex-1">
@@ -151,7 +152,13 @@ function AccountSwitcher() {
   )
 }
 
-export function AppSidebar({ hash }: { hash: string }) {
+export function AppSidebar({
+  hash,
+  hasUpdate = false,
+}: {
+  hash: string
+  hasUpdate?: boolean
+}) {
   const { collapsible, variant } = useLayout()
   const data = useStore((state) => state.data)
   const accounts = useStore((state) => state.accounts)
@@ -235,6 +242,8 @@ export function AppSidebar({ hash }: { hash: string }) {
           title: '设置',
           href: 'settings-notifications',
           icon: Settings,
+          dot: hasUpdate,
+          dotTitle: hasUpdate ? '有可用新版本' : undefined,
           match: (h) =>
             h === 'settings' || h === 'quota' || h.startsWith('settings-'),
         },
@@ -255,6 +264,7 @@ export function AppSidebar({ hash }: { hash: string }) {
     name: current?.username ? `@${current.username}` : '待配置账号',
     detail: status.label,
     avatar: current?.avatar_url || undefined,
+    configured: Boolean(current?.username),
     statusTone: status.tone,
   }
 

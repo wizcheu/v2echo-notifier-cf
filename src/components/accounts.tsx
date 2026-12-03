@@ -56,7 +56,7 @@ function AddAccountForm({
     <form
       className={cn(
         'flex flex-col gap-4',
-        inline && 'rounded-lg border bg-card p-5'
+        inline && 'rounded-xl border bg-card p-5'
       )}
       onSubmit={(event) => {
         event.preventDefault()
@@ -165,7 +165,7 @@ export function AccountManagement() {
         }
       >
         {accounts.length > 0 ? (
-          <div className="divide-y overflow-hidden rounded-lg border bg-card">
+          <div className="divide-y overflow-hidden rounded-xl border bg-card">
             {accounts.map((account) => {
               const state = accountState(account)
               const isCurrent = account.id === selectedAccountId
@@ -173,13 +173,14 @@ export function AccountManagement() {
                 <div
                   key={account.id}
                   className={cn(
-                    'flex flex-wrap items-center gap-3 px-4 py-3 transition-colors',
+                    'flex flex-wrap items-center gap-3 px-4 py-3.5 transition-colors sm:px-5',
                     isCurrent && 'bg-muted/35'
                   )}
                 >
                   <UserAvatar
                     src={account.avatar_url || undefined}
                     name={account.username || '待配置账号'}
+                    unconfigured={!account.username}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

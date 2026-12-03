@@ -10,7 +10,6 @@ import { useStore } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { UserAvatar } from '@/components/user-avatar'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +30,7 @@ export type AccountUser = {
   name: string
   detail: string
   avatar?: string
+  configured?: boolean
   statusTone: 'success' | 'warning' | 'danger' | 'neutral'
 }
 
@@ -57,7 +57,11 @@ export function NavUser({ user }: { user: AccountUser }) {
                 size="lg"
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               >
-                <UserAvatar src={user.avatar} name={user.name} />
+                <UserAvatar
+                  src={user.avatar}
+                  name={user.name}
+                  unconfigured={!user.configured}
+                />
                 <div className="grid flex-1 text-start text-sm leading-tight">
                   <span className="truncate font-semibold">{user.name}</span>
                   <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
@@ -82,14 +86,11 @@ export function NavUser({ user }: { user: AccountUser }) {
             >
               <DropdownMenuLabel className="p-0 font-normal">
                 <div className="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
-                  <Avatar className="size-8 rounded-lg">
-                    {user.avatar && (
-                      <AvatarImage src={user.avatar} alt={user.name} />
-                    )}
-                    <AvatarFallback className="rounded-lg">
-                      {user.name.replace(/^@/, '').slice(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
+                  <UserAvatar
+                    src={user.avatar}
+                    name={user.name}
+                    unconfigured={!user.configured}
+                  />
                   <div className="grid flex-1 text-start text-sm leading-tight">
                     <span className="truncate font-semibold">{user.name}</span>
                     <span className="truncate text-xs text-muted-foreground">
