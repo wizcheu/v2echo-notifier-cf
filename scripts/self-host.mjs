@@ -74,7 +74,7 @@ export function buildDeploymentConfig(input) {
 
   if (!ACCOUNT_ID_RE.test(accountId))
     throw new Error("Cloudflare Account ID 须为 32 位小写十六进制字符。");
-  if (!UUID_RE.test(databaseId) || databaseId === PLACEHOLDER_DB_ID)
+  if (!isDatabaseId(databaseId))
     throw new Error("D1 Database ID 须为真实的 UUID，不能使用本地开发占位值。");
   if (!WORKER_NAME_RE.test(workerName))
     throw new Error("Worker 名称仅允许小写字母、数字和连字符，且以字母或数字开头。");
@@ -90,6 +90,10 @@ export function buildDeploymentConfig(input) {
     ...(domain ? { domain } : {}),
     ...(pushService ? { pushService } : {}),
   };
+}
+
+function isDatabaseId(value) {
+  return UUID_RE.test(value) && value !== PLACEHOLDER_DB_ID;
 }
 
 /** Apply user deployment settings to a prebuilt Build Output worker.config.json. */
@@ -243,14 +247,14 @@ function checkNodeVersion() {
   });
   if (!ok) {
     throw new Error(
-      `当前 Node.js 版本为 v${process.versions.node}，需要满足 ${requirement}（推荐使用 Node 22.23+）。`,
+      `当前 Node.js 为 v${process.versions.node}，项目要求 ${requirement}。请按 README 的「环境要求」安装对应版本，再打开终端重试。`,
     );
   }
 }
 
 function ensureCfInstalled() {
   if (!existsSync(cfBin)) {
-    throw new Error("未找到本地 cf CLI，请先运行 npm install 安装依赖。");
+    throw new Error("请在含有 package.json 的部署目录运行 npm install，等 Cloudflare 命令行工具（cf）安装完成后重试。");
   }
 }
 
@@ -385,26 +389,54 @@ function checkPendingGatedMigrations(databaseId, accountId, migrationsDir) {
   }
 }
 
-async function ensureAuth(rl) {
+async function askValidated(rl, prompt, accepts, hint) {
+  while (true) {
+    const value = (await rl.question(`${prompt} `)).trim().toLowerCase();
+    if (accepts(value)) return value;
+    console.log(hint);
+  }
+}
+
+async function askYesNo(rl, prompt) {
+  const answer = await askValidated(
+    rl, `${prompt} [Y/n]`,
+    (value) => ["", "y", "yes", "n", "no"].includes(value),
+    "按回车或输入 y 表示同意，输入 n 表示不同意。",
+  );
+  return answer !== "n" && answer !== "no";
+}
+
+function printAccountIdHelp() {
+  console.log("打开 Cloudflare 控制台（Dashboard）https://dash.cloudflare.com/，进入要部署的账号。");
+  console.log("点击右上角铃铛旁的人形图标（profile icon），在「退出登录」（Log out）上方点击「复制帐户 ID」（Copy Account ID）。");
+  console.log("回到终端粘贴刚复制的 ID，按回车（Enter）继续。");
+}
+
+export async function ensureAuth(rl) {
   if (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID) {
     console.log("检测到环境变量 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID，跳过浏览器登录。");
     return;
   }
   const check = runCapture(cfBin, ["auth", "whoami"]);
-  if (check.ok) {
+  const identity = check.ok ? parseJsonOutput(check.stdout) : null;
+  if (identity?.authenticated === true && identity.tokenValid === true) {
     console.log("Cloudflare CLI 已登录。");
     return;
   }
-  console.log("尚未登录 Cloudflare，即将打开浏览器完成 OAuth 授权登录。");
-  const answer = (await rl.question("按回车继续登录 Cloudflare（输入 n 取消）: ")).trim().toLowerCase();
-  if (answer === "n") throw new Error("已取消。");
-  runInteractive(cfBin, ["auth", "login"]);
+  if (process.env.CLOUDFLARE_API_TOKEN) {
+    throw new Error("无法验证 CLOUDFLARE_API_TOKEN，请检查网络和令牌权限。要改用浏览器登录，请先移除终端里的这个环境变量，再运行 npm run setup。");
+  }
+  console.log("请在接下来打开的浏览器中登录 Cloudflare，按页面提示确认授权，再回到这个终端。");
+  console.log("如果浏览器没有打开，请复制终端显示的授权链接，在浏览器中打开并按提示核对一次性代码。");
+  if (!(await askYesNo(rl, "现在打开浏览器授权吗？"))) throw new Error("已取消登录。");
+  const loginArgs = ["auth", "login"];
+  if (identity?.authenticated) loginArgs.push("--force");
+  runInteractive(cfBin, loginArgs);
 }
 
-async function pickAccountId(rl) {
-  if (ACCOUNT_ID_RE.test(process.env.CLOUDFLARE_ACCOUNT_ID ?? "")) {
-    return process.env.CLOUDFLARE_ACCOUNT_ID.toLowerCase();
-  }
+export async function pickAccountId(rl) {
+  const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID ?? "").trim().toLowerCase();
+  if (ACCOUNT_ID_RE.test(accountId)) return accountId;
   const listed = runCapture(cfBin, ["accounts", "list"]);
   const parsed = listed.ok ? parseJsonOutput(listed.stdout) : null;
   const accounts = Array.isArray(parsed)
@@ -420,16 +452,23 @@ async function pickAccountId(rl) {
     accounts.forEach((account, index) => {
       console.log(`  [${index + 1}] ${account.name ?? "未命名"} (${account.id})`);
     });
-    const choice = (await rl.question(`请选择账号编号 [1-${accounts.length}]（默认 1）: `)).trim();
-    const idx = choice ? Number.parseInt(choice, 10) - 1 : 0;
-    if (Number.isInteger(idx) && idx >= 0 && idx < accounts.length) {
-      return String(accounts[idx].id).toLowerCase();
-    }
+    const choice = await askValidated(
+      rl, "请输入要部署到的账号编号（回车选 1）",
+      (value) => !value || accounts.some((_, i) => value === String(i + 1)),
+      `请输入列表中的编号（1 到 ${accounts.length}）。`,
+    );
+    return String(accounts[Number(choice || 1) - 1].id).toLowerCase();
   }
-  return (await rl.question("请输入你的 32 位 Cloudflare Account ID: ")).trim().toLowerCase();
+  console.log("\n未能自动列出账号，请从 Cloudflare 控制台复制账号 ID。");
+  printAccountIdHelp();
+  return askValidated(
+    rl, "请粘贴 32 位帐户 ID（Account ID）", (value) => ACCOUNT_ID_RE.test(value),
+    "帐户 ID 应为 32 个十六进制字符（0–9、a–f）。请在右上角人形图标的菜单中再次点击「复制帐户 ID」（Copy Account ID），然后重新粘贴。",
+  );
 }
 
 async function pickDatabaseId(rl, accountId, workerName) {
+  console.log("\nD1 是 Cloudflare 为助手保存账号设置和通知记录的数据库。");
   const listed = runCapture(cfBin, ["d1", "list"], { env: { CLOUDFLARE_ACCOUNT_ID: accountId } });
   const parsed = listed.ok ? parseJsonOutput(listed.stdout) : null;
   const databases = Array.isArray(parsed)
@@ -438,16 +477,15 @@ async function pickDatabaseId(rl, accountId, workerName) {
 
   const matched = databases.find((item) => item.name === workerName);
   if (matched) {
-    const reuse = (
-      await rl.question(`发现同名 D1 数据库「${matched.name}」(${matched.uuid})，是否直接使用？[Y/n]: `)
-    )
-      .trim()
-      .toLowerCase();
-    if (reuse !== "n") return String(matched.uuid).toLowerCase();
+    console.log("如要沿用已有助手的数据，请先把原来的 private/secrets.env 放回部署目录。");
+    if (await askYesNo(rl, `使用同名 D1 数据库「${matched.name}」(${matched.uuid}) 吗？`)) {
+      return String(matched.uuid).toLowerCase();
+    }
+    console.log("如要创建独立的新库，请按 Ctrl+C 退出，重跑向导并选用其他 Worker 名称。也可以继续填写另一个已有数据库的 UUID。");
+    return askDatabaseId(rl);
   }
 
-  console.log("\nD1 数据库配置：");
-  console.log(`  [1] 自动创建新的 D1 数据库（名称：${workerName}，推荐）`);
+  console.log(`  [1] 立即在 Cloudflare 创建数据库「${workerName}」（首次部署推荐）`);
   console.log("  [2] 手动输入已有 D1 数据库的 UUID");
   if (databases.length > 0) {
     console.log("  当前账号已有 D1 列表：");
@@ -455,10 +493,11 @@ async function pickDatabaseId(rl, accountId, workerName) {
       console.log(`      - ${db.name}: ${db.uuid}`);
     }
   }
-  const mode = (await rl.question("请选择 [1/2]（默认 1）: ")).trim();
-  if (mode === "2") {
-    return (await rl.question("请输入已有 D1 数据库 UUID: ")).trim().toLowerCase();
-  }
+  const mode = await askValidated(
+    rl, "请选择数据库操作（回车选 1）",
+    (value) => ["", "1", "2"].includes(value), "输入 1 创建数据库，或输入 2 使用已有数据库。",
+  );
+  if (mode === "2") return askDatabaseId(rl);
 
   console.log(`\n正在创建 D1 数据库「${workerName}」…`);
   const created = runCapture(cfBin, ["d1", "create", "--name", workerName], {
@@ -466,21 +505,39 @@ async function pickDatabaseId(rl, accountId, workerName) {
   });
   const createdData = created.ok ? parseJsonOutput(created.stdout) : null;
   const createdUuid = String(createdData?.uuid ?? createdData?.result?.uuid ?? "").toLowerCase();
-  if (UUID_RE.test(createdUuid)) {
+  if (isDatabaseId(createdUuid)) {
     console.log(`已创建 D1 数据库：${workerName} (${createdUuid})`);
     return createdUuid;
   }
-  console.error(created.stderr || created.stdout || "未能自动解析新建 D1 的 UUID。");
-  return (await rl.question("请在 Cloudflare 控制台创建 D1 后粘贴其 UUID: ")).trim().toLowerCase();
+  console.error(created.stderr || created.stdout || "未能取得新建数据库的 UUID。");
+  console.log(`请先在控制台的 D1 SQL database 中查找「${workerName}」。如果列表里没有它，再点 Create Database 创建。`);
+  return askDatabaseId(rl);
 }
 
-async function runSetup() {
+function askDatabaseId(rl) {
+  console.log("打开 https://dash.cloudflare.com/?to=/:account/workers/d1 选中助手的数据库，复制 Database ID（UUID）。");
+  return askValidated(
+    rl, "请粘贴 D1 数据库的 UUID", isDatabaseId,
+    "请复制数据库自己的 UUID，包含四个连字符，格式为 8-4-4-4-12。",
+  );
+}
+
+async function runSetup(args) {
+  console.log("=== V2Echo Cloudflare 通知助手 · 首次部署向导 ===\n");
+  console.log("准备好 Cloudflare 账号和浏览器。可以等向导打开授权页时再登录。");
+  console.log("本机需要 Node.js 和 npm。在含有 package.json 的目录运行 npm install 即可安装部署工具。");
+  console.log("标有默认值时可直接按回车。部署目录里的 docs/deployment.md 有每一步的填写说明。");
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log("\n向导会依次选择账号、设置助手网址、创建或选择 D1 数据库、保存密钥，并在你确认后发布。");
+    console.log("如果向导提示手动填写 Cloudflare Account ID，请从控制台复制。");
+    printAccountIdHelp();
+    return;
+  }
   checkNodeVersion();
   ensureCfInstalled();
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    console.log("=== V2Echo Cloudflare 通知助手 · 首次部署向导 ===\n");
     await ensureAuth(rl);
 
     const deployPath = path.join(ROOT, "deployment.local.json");
@@ -492,17 +549,21 @@ async function runSetup() {
       console.log(`  Account:  ${existing.accountId}`);
       console.log(`  D1 UUID:  ${existing.databaseId}`);
       if (existing.domain) console.log(`  Domain:   ${existing.domain}`);
-      const reuse = (await rl.question("是否沿用此部署配置？[Y/n]: ")).trim().toLowerCase();
-      if (reuse !== "n") config = existing;
+      if (await askYesNo(rl, "是否沿用此部署配置？")) config = existing;
     }
 
     if (!config) {
       const accountId = await pickAccountId(rl);
-      const workerInput = (await rl.question("Worker 名称（默认 v2echo-notifier-cf）: ")).trim();
+      console.log("\nWorker 是运行通知助手的云端服务，名称会出现在默认网址中。");
+      const workerInput = await askValidated(
+        rl, "Worker 名称（回车使用 v2echo-notifier-cf）", (value) => !value || WORKER_NAME_RE.test(value),
+        "请用 1 至 63 个小写字母、数字或连字符，开头用字母或数字。",
+      );
       const workerName = workerInput || "v2echo-notifier-cf";
-      const domainInput = (
-        await rl.question("自定义域名（可选，例如 notifier.example.com；直接回车使用默认 *.workers.dev）: ")
-      ).trim();
+      const domainInput = await askValidated(
+        rl, "自定义域名（回车使用 Cloudflare 提供的 workers.dev 网址）", (value) => !value || DOMAIN_RE.test(value),
+        "请填写已托管在此账号的纯域名，例如 notifier.example.com，或直接按回车。",
+      );
       const databaseId = await pickDatabaseId(rl, accountId, workerName);
       config = buildDeploymentConfig({
         accountId,
@@ -528,11 +589,8 @@ async function runSetup() {
       console.log("\n检测到已有 private/secrets.env，保留原密钥不覆盖。");
     }
 
-    const uploadSecrets = (
-      await rl.question("\n是否随本次部署上传 private/secrets.env 中的密钥？（首次部署请选 Y）[Y/n]: ")
-    )
-      .trim()
-      .toLowerCase();
+    console.log("ADMIN_TOKEN 用来登录助手管理台，NOTIFIER_KEY 用来加密和解密已保存的凭据。");
+    const uploadSecrets = await askYesNo(rl, "\n将这两个密钥随部署上传到自己的 Worker 吗？（首次部署请按回车）");
 
     const hasPrebuilt = existsSync(
       path.join(ROOT, ".cloudflare", "output", "v0", "workers", "default", "worker.config.json"),
@@ -543,9 +601,9 @@ async function runSetup() {
         ? "\n即将执行：应用 D1 迁移 → 写入部署配置 → 发布预构建 Worker。"
         : "\n即将执行：应用 D1 迁移 → 构建产物 → 部署 Worker。",
     );
-    const proceed = (await rl.question("确认开始部署？[Y/n]: ")).trim().toLowerCase();
-    if (proceed === "n") {
-      console.log("已取消部署；配置文件已保留，随时可重新运行 npm run setup。");
+    console.log(`目标 Worker 为 ${config.workerName}，Cloudflare Account ID 为 ${config.accountId}。`);
+    if (!(await askYesNo(rl, "确认开始部署？"))) {
+      console.log("已停止发布。部署配置、密钥文件和已创建的 D1 数据库会保留，可在此目录重新运行 npm run setup。");
       return;
     }
 
@@ -562,7 +620,7 @@ async function runSetup() {
     }
 
     const deployArgs = ["deploy", "--prebuilt", "--mode", "production"];
-    if (uploadSecrets !== "n") {
+    if (uploadSecrets) {
       deployArgs.push("--secrets-file", secretsPath);
     }
     runInteractive(cfBin, deployArgs, { env: accountEnv });
@@ -645,7 +703,7 @@ if (isMain) {
   const [command, ...rest] = process.argv.slice(2);
   try {
     if (command === "setup") {
-      await runSetup();
+      await runSetup(rest);
     } else if (command === "update") {
       await runUpdate(rest);
     } else if (!command || command === "-h" || command === "--help") {

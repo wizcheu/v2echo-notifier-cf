@@ -9,7 +9,7 @@ import { accessWaitMessage } from "./response-errors";
 import { backoff } from "./relay";
 import { cachedWatchConfig } from "./watch-config";
 import { followingTopicContent, topicRepliesContent } from "./watch-content";
-import { parseFollowedMembers, parseMembersFeed, parseWatchedTopic, type FollowingTopic, type WatchReply } from "./watch-parsers";
+import { parseFollowedMembers, parseMembersFeed, parseWatchedTopic, parseWatchedTopicHeader, type FollowingTopic, type WatchReply } from "./watch-parsers";
 
 interface Target {
   target_key: string; topic_id: number; epoch: number; enabled_at: number;
@@ -232,11 +232,11 @@ async function checkWatchTarget(c: Context, s: Notifier, config: WatchConfig, ta
           await checkpoint(true);
           return;
         }
-        let topic: ReturnType<typeof parseWatchedTopic>;
+        let topic: ReturnType<typeof parseWatchedTopicHeader>;
         try {
           const raw = await fetchPage(`/t/${candidate.id}?p=1`);
           if (raw === null) return;
-          topic = parseWatchedTopic(raw, s.username, candidate.id);
+          topic = parseWatchedTopicHeader(raw, s.username, candidate.id);
           if (topic.author.toLowerCase() !== candidate.author.toLowerCase()) throw new NotifierError("关注主题作者与列表不符");
           if (topic.created > c.now) throw new NotifierError("关注主题创建时间晚于当前时间，保留候选等待核验", topic.created);
         } catch (error) {

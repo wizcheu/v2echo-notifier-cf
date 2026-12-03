@@ -124,8 +124,12 @@ export function packRelease({ rootDir = ROOT, outDir = path.join(ROOT, "dist-rel
   }
 
   cpSync(path.join(rootDir, "scripts", "self-host.mjs"), path.join(stageDir, "self-host.mjs"));
+  cpSync(path.join(rootDir, ".nvmrc"), path.join(stageDir, ".nvmrc"));
   cpSync(path.join(rootDir, "deployment.example.json"), path.join(stageDir, "deployment.example.json"));
   cpSync(path.join(rootDir, "README.md"), path.join(stageDir, "README.md"));
+  for (const file of ["docs/deployment.md", "docs/architecture.md"]) {
+    cpSync(path.join(rootDir, file), path.join(stageDir, file));
+  }
 
   const runtimePkg = {
     name: "v2echo-notifier-cf-runtime",

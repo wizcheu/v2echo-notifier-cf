@@ -615,6 +615,25 @@ it("uses members-tab topics as candidates and verifies real author and creation 
   expect((await db.prepare("SELECT COUNT(*) AS n FROM watch_dedup").first<any>()).n).toBe(1);
 });
 
+it("queues a followed member's topic once when threaded replies appear out of floor order", async () => {
+  await enable();
+  const since = await baseline();
+  await due();
+  const topicID = 1260194;
+  const feed = membersFeedHTML([{ id: topicID }]);
+  const detail = topicHTML(topicID, since + 1000, [
+    { id: 101, floor: 1 }, { id: 103, floor: 3 }, { id: 102, floor: 2 },
+  ]);
+
+  await run(memberList(), feed, detail);
+  expect((await checks()).at(-1)).toMatchObject({ source: "following_topic", outcome: "ok", stage_after: "idle" });
+  expect(await followingEventIDs()).toEqual([topicID]);
+
+  await due();
+  expect(paths(await run(memberList(), feed))).toEqual(["/my/following?p=1", "/?tab=members"]);
+  expect(await followingEventIDs()).toEqual([topicID]);
+});
+
 it("treats activity time only as a per-topic exclusion and keeps unsorted new candidates", async () => {
   await enable(); const since = await baseline(); await due();
   const result = await run(memberList(), membersFeedHTML([

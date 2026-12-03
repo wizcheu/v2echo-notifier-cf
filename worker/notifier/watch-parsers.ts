@@ -202,19 +202,33 @@ export function parseFollowing(html: string, username: string, expectedPage = 1)
 }
 
 export interface WatchReply { id: number; floor: number; author: string; created: number; body: string; avatar: string; }
-export interface TopicSnapshot {
-  id: number; title: string; author: string; avatar: string; created: number; pages: number; replies: WatchReply[];
+interface TopicHeader {
+  id: number; title: string; author: string; avatar: string; created: number;
+}
+export interface TopicSnapshot extends TopicHeader {
+  pages: number; replies: WatchReply[];
 }
 
-export function parseWatchedTopic(html: string, username: string, topicID: number, expectedPage = 1): TopicSnapshot {
-  const { main } = document(html, username);
-  const header = all(main, n => cls(n, "header") && all(n, child => child.name === "h1").length > 0)[0] ?? fail("主题标题区域缺失");
+function topicHeader(main: Element, topicID: number): TopicHeader {
+  const header = DomUtils.findOne(n => cls(n, "header") && all(n, child => child.name === "h1").length > 0, main.children) ?? fail("主题标题区域缺失");
   if (!all(header, n => n.attribs.id === `topic_${topicID}_votes`).length) fail("主题编号与请求不符");
   const title = all(header, n => n.name === "h1")[0]!;
   const metadata = all(header, n => n.name === "small")[0] ?? fail("主题发布时间缺失");
   const author = all(metadata, n => n.name === "a" && Boolean(member(n)))[0] ?? fail("主题作者缺失");
   const time = all(metadata, n => Boolean(n.attribs.title || n.attribs["data-original-title"]))[0];
   const created = absoluteTime(time?.attribs.title ?? time?.attribs["data-original-title"]);
+  const portrait = all(header, n => n.name === "a" && member(n).toLowerCase() === member(author).toLowerCase())
+    .flatMap(n => all(n, child => child.name === "img" && cls(child, "avatar")))[0];
+  return { id: topicID, title: text(title), author: member(author), avatar: avatarURL(portrait?.attribs.src ?? ""), created };
+}
+
+export function parseWatchedTopicHeader(html: string, username: string, topicID: number): TopicHeader {
+  return topicHeader(document(html, username).main, topicID);
+}
+
+export function parseWatchedTopic(html: string, username: string, topicID: number, expectedPage = 1): TopicSnapshot {
+  const { main } = document(html, username);
+  const topic = topicHeader(main, topicID);
   const replies = all(main, n => /^r_[1-9]\d*$/.test(n.attribs.id ?? "") && cls(n, "cell")).map(row => {
     const id = integer(row.attribs.id!.slice(2)), floor = all(row, n => cls(n, "no"))[0];
     const author = all(row, n => n.name === "a" && n.parent?.type === "tag" && n.parent.name === "strong" && Boolean(member(n)))[0];
@@ -233,7 +247,5 @@ export function parseWatchedTopic(html: string, username: string, topicID: numbe
   });
   if (replies.some((r, i) => i > 0 && (r.id <= replies[i - 1]!.id || r.floor <= replies[i - 1]!.floor))) fail("回复顺序发生变化，等待重新读取");
   if (!replies.length && !/(?:目前尚无回复|暂无回复|没有回复|0\s*(?:条回复|replies)|no replies)/i.test(text(main))) fail("无法确认主题没有回复");
-  const portrait = all(header, n => n.name === "a" && member(n).toLowerCase() === member(author).toLowerCase())
-    .flatMap(n => all(n, child => child.name === "img" && cls(child, "avatar")))[0];
-  return { id: topicID, title: text(title), author: member(author), avatar: avatarURL(portrait?.attribs.src ?? ""), created, pages: pages(main, `/t/${topicID}`, expectedPage), replies };
+  return { ...topic, pages: pages(main, `/t/${topicID}`, expectedPage), replies };
 }

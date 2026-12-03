@@ -53,6 +53,8 @@ jobs:
           npm run release:pack
           tmp="$(mktemp -d)"
           tar -xzf dist-release/v2echo-notifier-cf-v*.tar.gz -C "$tmp"
+          cmp .node-version "$tmp/.nvmrc"
+          cmp docs/deployment.md "$tmp/docs/deployment.md"
           node -e '
             const fs = require("fs");
             const p = process.argv[1] + "/.cloudflare/output/v0/workers/default/worker.config.json";

@@ -12,23 +12,25 @@
 
 ## 环境要求
 
-- Cloudflare 账号（免费版即可开始）
-- Node.js `22.23+`（或 `24.22+` / `26.12+`）
+- **Cloudflare 账号和浏览器**。免费账号即可开始。可以等向导打开授权页时再登录，使用默认网址也可以完成部署。[注册 Cloudflare 账号](https://dash.cloudflare.com/sign-up)
+- **Node.js 和 npm**。首次安装推荐 **Node.js 22.23.0**，官方安装包自带 npm。已安装 Node.js 的用户可使用 `22.x`（最低 `22.23.0`）、`24.x`（最低 `24.22.0`）或 `26.x`（最低 `26.12.0`）。[下载 Node.js 22.23.0](https://nodejs.org/en/download/archive/v22.23.0)
+
+如果平时用 nvm 管理 Node.js，源码和预构建包根目录的 `.nvmrc` 都固定为 `22.23.0`。在该目录运行 `nvm install` 即可安装并启用这个版本，已经安装过则运行 `nvm use`。[nvm 使用说明](https://github.com/nvm-sh/nvm#nvmrc)
 
 ## 快速部署
 
-前往 [Releases](https://github.com/wizcheu/v2echo-notifier-cf/releases) 下载最新 `v2echo-notifier-cf-vX.Y.Z.tar.gz`，在本地新建持久目录解压并执行：
+1. 在最新正式版的 **Assets**（附件）里，下载文件名以 `v2echo-notifier-cf-v` 开头、以 `.tar.gz` 结尾的预构建包。[下载正式版](https://github.com/wizcheu/v2echo-notifier-cf/releases/latest)
+2. 用系统解压工具将它解压到一个准备长期保留的文件夹。在能看到 `package.json` 和 `README.md` 的那一层打开终端。
+3. 逐行运行下面两条命令。`npm install` 会把 Cloudflare 命令行工具安装在当前目录。等安装结束，再运行第二条。
 
 ```bash
-mkdir -p ~/v2echo-notifier && cd ~/v2echo-notifier
-tar -xzf /你的下载路径/v2echo-notifier-cf-vX.Y.Z.tar.gz
 npm install
 npm run setup
 ```
 
-`npm run setup` 会自动引导完成：浏览器登录 Cloudflare → 创建或选择 D1 → 自动生成密钥（保存在 `private/secrets.env`）→ 建表并发布。
+按向导提示在浏览器授权，再回到终端选择账号。如果向导提示手填**帐户 ID（Account ID）**，请在 Cloudflare 控制台进入目标账号，点击**右上角铃铛旁的人形图标**，再点**复制帐户 ID（Copy Account ID）**。这一项就在**退出登录（Log out）**上方。回到终端粘贴，按回车（Enter）继续。[打开 Cloudflare 控制台](https://dash.cloudflare.com/)
 
-> **务必备份 `private/secrets.env` 中的 `ADMIN_TOKEN` 与 `NOTIFIER_KEY`**。丢失 `NOTIFIER_KEY` 将无法解密 D1 中已保存的凭据与历史数据。
+接下来按提示选择网址和数据库。向导会生成登录密码和加密密钥，请把 `private/secrets.env` 里的 `ADMIN_TOKEN` 与 `NOTIFIER_KEY` 备份到密码管理器，再确认发布。首次使用终端、想先预览向导（`npm run setup -- --help`），或拿不准某一步该填什么，可按分步指南操作。[首次部署分步指南](docs/deployment.md#首次部署分步指南)
 
 ## 首次配置
 
@@ -62,5 +64,5 @@ npm run update -- v1.0.0    # 更新到指定版本
 
 ## 更多文档
 
-- [部署与运维指南](docs/deployment.md)：手动分步部署、自定义域名、数据库迁移、从 Docker 迁移与免费额度评估。
+- 首次安装、向导每一项的填写示例、常见问题，以及手动部署、迁移与免费额度评估，见[部署与运维指南](docs/deployment.md)。
 - [架构与开发参考](docs/architecture.md)：多账号隔离、推送与关注契约、接口说明、代理与本地开发测试。
