@@ -38,7 +38,7 @@ npm run setup
 
 | 向导提示 | 第一次部署时怎么做 |
 | --- | --- |
-| 打开浏览器授权 | 按回车后，向导会打开 Cloudflare 授权页。此时登录即可，已经登录则直接确认授权。若浏览器没有弹出，把终端显示的授权链接粘贴到浏览器，按页面提示核对一次性代码。授权完成后回到原来的终端。已授权的终端会跳过此步。[Cloudflare 登录说明](https://developers.cloudflare.com/cf/get-started/#sign-in) |
+| 选择授权方式 | 浏览器和终端在同一台电脑上时，按回车选 `1`。在 Cloudflare 页面登录并确认，浏览器会跳回本机地址 `localhost`。如果页面没有自动打开，把终端显示的链接粘贴到这台电脑的浏览器。使用 SSH 或通过另一台设备授权时，选 `2`，在另一台设备打开链接并核对一次性设备码。向导确认登录有效后会继续。[Cloudflare 登录说明](https://developers.cloudflare.com/cf/get-started/#sign-in) |
 | 选择 Cloudflare 账号 | 只有一个账号时会自动选中。有多个时，对照名称，输入要部署到的账号编号再按回车。只有向导提示手填 ID 时才需要下方的复制步骤。 |
 | Worker 名称 | 首次部署一个助手，按回车使用 `v2echo-notifier-cf`。如果同一账号已有另一个同名服务，输入一个独立名称，例如 `my-notifier`。 |
 | 自定义域名 | 直接按回车即可使用默认网址，形如 `https://<Worker 名称>.<账号子域名>.workers.dev`。已有托管在此账号的域名时，也可填纯域名，例如 `notifier.example.com`。[workers.dev 网址说明](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) |
@@ -64,8 +64,9 @@ npm run setup
 | `node` 或 `npm` 提示 `command not found`，或 Node.js 版本不符 | 完成第 1 步并重新打开终端，再运行 `node -v` 和 `npm -v`。使用 nvm 时，在解压目录运行 `nvm install`。 |
 | npm 提示找不到 `package.json`（`ENOENT`）或 `Missing script: setup` | 回到第 2 步，在包含 `package.json` 和 `self-host.mjs` 的那一层重新打开终端。 |
 | 向导提示需要安装 `cf` | 在同一目录运行 `npm install`。等安装成功后再运行 `npm run setup`。 |
+| 设备授权页提示 `Could not start device verification` | 按 `Ctrl+C` 退出这次等待。在本机部署时，可在同一目录运行 `npx cf auth login --no-device`，在这台电脑的浏览器确认授权。运行 `npx cf auth whoami`，确认 `authenticated` 和 `tokenValid` 都为 `true` 后重跑向导。通过 SSH 使用设备码时，重新选 `2` 获取新的链接和代码。 |
 | Cloudflare 提示注册 `workers.dev` 子域名 | 按页面或终端提示为自己的账号选一个可用名称。Worker 名称和这个子域名会一起组成助手的网址。[Cloudflare 子域名说明](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#configure-workersdev) |
-| Cloudflare 提示权限不足 | 在控制台核对当前账号能否管理 Workers 和 D1。若选错登录账号，在部署目录运行 `npx cf auth login --force`，用目标账号重新授权。重跑向导时，若询问是否沿用旧部署配置，输入 `n` 重新选择账号。 |
+| Cloudflare 提示权限不足 | 在控制台核对当前账号能否管理 Workers 和 D1。若选错登录账号，在本机部署目录运行 `npx cf auth login --no-device --force`，用目标账号重新授权。重跑向导时，若询问是否沿用旧部署配置，输入 `n` 重新选择账号。 |
 
 ## 手动分步部署（源码 / CI）
 
@@ -73,7 +74,7 @@ npm run setup
 git clone https://github.com/wizcheu/v2echo-notifier-cf.git
 cd v2echo-notifier-cf
 npm ci
-npx cf auth login                      # CI 可改为导出 CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN
+npx cf auth login --no-device          # 本机浏览器授权。CI 可改为设置 CLOUDFLARE_ACCOUNT_ID 和 CLOUDFLARE_API_TOKEN
 npx cf d1 create --name v2echo-notifier-cf
 ```
 

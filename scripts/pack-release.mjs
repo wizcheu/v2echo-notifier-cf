@@ -143,6 +143,7 @@ export function packRelease({ rootDir = ROOT, outDir = path.join(ROOT, "dist-rel
     dependencies: {
       cf: cfVersion,
     },
+    overrides: pkg.overrides,
     engines: pkg.engines,
   };
   writeFileSync(path.join(stageDir, "package.json"), `${JSON.stringify(runtimePkg, null, 2)}\n`);

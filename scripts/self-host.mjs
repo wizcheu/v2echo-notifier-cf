@@ -391,7 +391,7 @@ function checkPendingGatedMigrations(databaseId, accountId, migrationsDir) {
 
 async function askValidated(rl, prompt, accepts, hint) {
   while (true) {
-    const value = (await rl.question(`${prompt} `)).trim().toLowerCase();
+    const value = (await rl.question(`${prompt}： `)).trim().toLowerCase();
     if (accepts(value)) return value;
     console.log(hint);
   }
@@ -412,26 +412,48 @@ function printAccountIdHelp() {
   console.log("回到终端粘贴刚复制的 ID，按回车（Enter）继续。");
 }
 
+function readCliSession() {
+  const check = runCapture(cfBin, ["auth", "whoami"]);
+  const identity = check.ok ? parseJsonOutput(check.stdout) : null;
+  const authenticated = identity?.authenticated === true;
+  return { authenticated, valid: authenticated && identity.tokenValid === true };
+}
+
 export async function ensureAuth(rl) {
   if (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID) {
     console.log("检测到环境变量 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID，跳过浏览器登录。");
     return;
   }
-  const check = runCapture(cfBin, ["auth", "whoami"]);
-  const identity = check.ok ? parseJsonOutput(check.stdout) : null;
-  if (identity?.authenticated === true && identity.tokenValid === true) {
+  const session = readCliSession();
+  if (session.valid) {
     console.log("Cloudflare CLI 已登录。");
     return;
   }
   if (process.env.CLOUDFLARE_API_TOKEN) {
     throw new Error("无法验证 CLOUDFLARE_API_TOKEN，请检查网络和令牌权限。要改用浏览器登录，请先移除终端里的这个环境变量，再运行 npm run setup。");
   }
-  console.log("请在接下来打开的浏览器中登录 Cloudflare，按页面提示确认授权，再回到这个终端。");
-  console.log("如果浏览器没有打开，请复制终端显示的授权链接，在浏览器中打开并按提示核对一次性代码。");
-  if (!(await askYesNo(rl, "现在打开浏览器授权吗？"))) throw new Error("已取消登录。");
+  console.log("  [1] 在这台电脑的浏览器授权（默认）");
+  console.log("  [2] 在其他设备的浏览器授权（SSH 或无浏览器的终端）");
+  const choice = await askValidated(
+    rl, "选择授权方式（回车选 1，输入 n 取消）",
+    (value) => ["", "1", "2", "y", "yes", "n", "no"].includes(value),
+    "请输入 1、2 或 n。",
+  );
+  if (choice === "n" || choice === "no") throw new Error("已取消登录。");
   const loginArgs = ["auth", "login"];
-  if (identity?.authenticated) loginArgs.push("--force");
+  if (choice === "2") {
+    console.log("在另一台设备打开终端显示的 Cloudflare 链接，核对设备码并确认授权。请保持此终端打开。");
+    loginArgs.push("--device", "--no-browser");
+  } else {
+    console.log("在这台电脑上完成浏览器授权，页面会跳回 localhost。如果浏览器没有自动打开，请打开终端显示的链接。");
+    loginArgs.push("--no-device");
+  }
+  if (session.authenticated) loginArgs.push("--force");
   runInteractive(cfBin, loginArgs);
+  if (!readCliSession().valid) {
+    throw new Error("未能确认 Cloudflare 授权。请运行 npx cf auth whoami 检查登录状态，再运行 npm run setup 重新授权。");
+  }
+  console.log("Cloudflare CLI 已登录。");
 }
 
 export async function pickAccountId(rl) {
@@ -524,7 +546,7 @@ function askDatabaseId(rl) {
 
 async function runSetup(args) {
   console.log("=== V2Echo Cloudflare 通知助手 · 首次部署向导 ===\n");
-  console.log("准备好 Cloudflare 账号和浏览器。可以等向导打开授权页时再登录。");
+  console.log("准备好 Cloudflare 账号。本机部署时在这台电脑的浏览器授权，远程终端可选择用其他设备授权。");
   console.log("本机需要 Node.js 和 npm。在含有 package.json 的目录运行 npm install 即可安装部署工具。");
   console.log("标有默认值时可直接按回车。部署目录里的 docs/deployment.md 有每一步的填写说明。");
   if (args.includes("--help") || args.includes("-h")) {

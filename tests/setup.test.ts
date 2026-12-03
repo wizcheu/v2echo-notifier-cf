@@ -22,15 +22,41 @@ describe("first-time Cloudflare setup", () => {
   });
 
   it.each([
-    [{ authenticated: false, error: "Not logged in" }, ["auth", "login"]],
-    [{ authenticated: true, tokenValid: false }, ["auth", "login", "--force"]],
-  ])("offers browser authorization when whoami exits successfully with %o", async (identity, args) => {
+    [{ authenticated: false, error: "Not logged in" }, ["auth", "login", "--no-device"]],
+    [{ authenticated: true, tokenValid: false }, ["auth", "login", "--no-device", "--force"]],
+  ])("defaults to a local browser callback and verifies the resulting session for %o", async (identity, args) => {
     cfReturns(identity);
     cfReturns(null);
+    cfReturns({ authenticated: true, tokenValid: true });
     const question = vi.fn().mockResolvedValue("");
     await ensureAuth({ question });
     expect(question).toHaveBeenCalledOnce();
-    expect(cf.mock.calls.map(([, command]) => command)).toEqual([["auth", "whoami"], args]);
+    expect(question).toHaveBeenCalledWith(expect.stringMatching(/： $/));
+    expect(cf.mock.calls.map(([, command]) => command)).toEqual([["auth", "whoami"], args, ["auth", "whoami"]]);
+  });
+
+  it("prints the device authorization link for a remote terminal", async () => {
+    cfReturns({ authenticated: false });
+    cfReturns(null);
+    cfReturns({ authenticated: true, tokenValid: true });
+    await ensureAuth({ question: vi.fn().mockResolvedValue("2") });
+    expect(cf.mock.calls.map(([, command]) => command)).toEqual([
+      ["auth", "whoami"], ["auth", "login", "--device", "--no-browser"], ["auth", "whoami"],
+    ]);
+  });
+
+  it("stops when the login command exits zero without a valid session", async () => {
+    cfReturns({ authenticated: false });
+    cfReturns(null);
+    cfReturns({ authenticated: true, tokenValid: false });
+    await expect(ensureAuth({ question: vi.fn().mockResolvedValue("") })).rejects.toThrow("未能确认 Cloudflare 授权");
+    expect(console.log).not.toHaveBeenCalledWith("Cloudflare CLI 已登录。");
+  });
+
+  it("cancels without starting an authorization request", async () => {
+    cfReturns({ authenticated: false });
+    await expect(ensureAuth({ question: vi.fn().mockResolvedValue("n") })).rejects.toThrow("已取消登录");
+    expect(cf.mock.calls.map(([, command]) => command)).toEqual([["auth", "whoami"]]);
   });
 
   it("uses an authenticated CLI session without opening the browser", async () => {

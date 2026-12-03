@@ -64,7 +64,9 @@ jobs:
           ' "$tmp"
           (
             cd "$tmp"
+            npm install --no-audit --no-fund
+            npm audit --audit-level=moderate
             CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000 \
-              "$GITHUB_WORKSPACE/node_modules/.bin/cf" deploy --dry-run --prebuilt --mode production
+              ./node_modules/.bin/cf deploy --dry-run --prebuilt --mode production
           )
           rm -rf "$tmp"

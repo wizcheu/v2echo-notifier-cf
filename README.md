@@ -28,7 +28,9 @@ npm install
 npm run setup
 ```
 
-按向导提示在浏览器授权，再回到终端选择账号。如果向导提示手填**帐户 ID（Account ID）**，请在 Cloudflare 控制台进入目标账号，点击**右上角铃铛旁的人形图标**，再点**复制帐户 ID（Copy Account ID）**。这一项就在**退出登录（Log out）**上方。回到终端粘贴，按回车（Enter）继续。[打开 Cloudflare 控制台](https://dash.cloudflare.com/)
+在自己的电脑上部署时，授权方式按回车选 `1`，在这台电脑的浏览器中登录并确认。通过 SSH 或用另一台设备授权时，选 `2`，按终端提示核对设备码。
+
+授权后回到终端选择账号。如果向导提示手填**帐户 ID（Account ID）**，请在 Cloudflare 控制台进入目标账号，点击**右上角铃铛旁的人形图标**，再点**复制帐户 ID（Copy Account ID）**。这一项就在**退出登录（Log out）**上方。回到终端粘贴，按回车（Enter）继续。[打开 Cloudflare 控制台](https://dash.cloudflare.com/)
 
 接下来按提示选择网址和数据库。向导会生成登录密码和加密密钥，请把 `private/secrets.env` 里的 `ADMIN_TOKEN` 与 `NOTIFIER_KEY` 备份到密码管理器，再确认发布。首次使用终端、想先预览向导（`npm run setup -- --help`），或拿不准某一步该填什么，可按分步指南操作。[首次部署分步指南](docs/deployment.md#首次部署分步指南)
 
