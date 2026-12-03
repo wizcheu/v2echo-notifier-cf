@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
-import { LATEST_RELEASE_API_URL, RELEASES_PAGE_URL } from "../shared/version";
+import { LATEST_RELEASE_API_URL, LATEST_RELEASE_PAGE_URL, RELEASES_PAGE_URL } from "../shared/version";
 
 const adminToken = "synthetic-health-admin-".repeat(4);
 const installedVersion = "1.0.0";
@@ -10,6 +10,8 @@ let empty: Miniflare;
 let configured: Miniflare;
 let outbound = 0;
 let githubStatus = 200;
+let githubWebStatus = 429;
+let githubWebTag = "v1.2.0";
 
 beforeAll(async () => {
   const result = await build({
@@ -38,8 +40,19 @@ beforeAll(async () => {
       d1Databases: ["DB"],
       outboundService: (request) => {
         outbound++;
-        if (request.url !== LATEST_RELEASE_API_URL) return new Response(null, { status: 404 });
-        return Response.json({ tag_name: "v1.1.0" }, { status: githubStatus });
+        if (request.url === LATEST_RELEASE_API_URL) {
+          return Response.json({ tag_name: "v1.1.0" }, { status: githubStatus });
+        }
+        if (request.url === LATEST_RELEASE_PAGE_URL) {
+          if (githubWebStatus >= 300 && githubWebStatus < 400) {
+            return new Response(null, {
+              status: githubWebStatus,
+              headers: { Location: `${RELEASES_PAGE_URL}/tag/${githubWebTag}` },
+            });
+          }
+          return new Response(null, { status: githubWebStatus });
+        }
+        return new Response(null, { status: 404 });
       },
     }),
   );
@@ -54,6 +67,8 @@ afterAll(async () => {
 beforeEach(() => {
   outbound = 0;
   githubStatus = 200;
+  githubWebStatus = 429;
+  githubWebTag = "v1.2.0";
 });
 
 describe("release check response caching", () => {
@@ -84,10 +99,27 @@ describe("release check response caching", () => {
 
   it("does not cache GitHub failures", async () => {
     githubStatus = 429;
+    githubWebStatus = 429;
     const response = await configured.dispatchFetch(`${path}?version=${installedVersion}`, { headers });
     expect(await response.json()).toMatchObject({ latest_version: null });
     expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(outbound).toBe(1);
+    expect(outbound).toBe(2);
+  });
+
+  it("caches a successful redirect fallback when the GitHub REST API is rate limited", async () => {
+    githubStatus = 403;
+    githubWebStatus = 302;
+    githubWebTag = "v1.2.0";
+    const response = await configured.dispatchFetch(`${path}?version=${installedVersion}`, { headers });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      current_version: installedVersion,
+      latest_version: "1.2.0",
+      has_update: true,
+      release_url: `${RELEASES_PAGE_URL}/tag/v1.2.0`,
+    });
+    expect(response.headers.get("Cache-Control")).toBe("private, max-age=3600");
+    expect(outbound).toBe(2);
   });
 
   it.each(["?version=0.9.0", ""])("does not cache a result for an outdated or missing version (%s)", async (query) => {

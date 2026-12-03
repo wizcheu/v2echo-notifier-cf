@@ -24,6 +24,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.basename(SCRIPT_DIR) === "scripts" ? path.resolve(SCRIPT_DIR, "..") : SCRIPT_DIR;
 
 const RELEASE_REPO = "wizcheu/v2echo-notifier-cf";
+const RELEASE_WEB_BASE = `https://github.com/${RELEASE_REPO}/releases`;
 const RELEASE_API_BASE = `https://api.github.com/repos/${RELEASE_REPO}/releases`;
 const ALLOWED_DOWNLOAD_HOSTS = new Set([
   "github.com",
@@ -265,11 +266,48 @@ function assertAllowedDownloadUrl(rawUrl) {
   }
 }
 
-async function fetchDownload(url) {
+export function parseReleaseTagFromLocation(location, baseUrl = `${RELEASE_WEB_BASE}/latest`) {
+  if (!location) return null;
+  let parsed;
+  try {
+    parsed = new URL(location, baseUrl);
+  } catch {
+    return null;
+  }
+  const prefix = `/${RELEASE_REPO}/releases/tag/`;
+  if (parsed.origin !== "https://github.com" || !parsed.pathname.startsWith(prefix)) {
+    return null;
+  }
+  let rawTag;
+  try {
+    rawTag = decodeURIComponent(parsed.pathname.slice(prefix.length).replace(/\/+$/, ""));
+  } catch {
+    return null;
+  }
+  if (!rawTag || rawTag.includes("/") || !TAG_RE.test(rawTag)) return null;
+  return rawTag;
+}
+
+export function releaseAssetUrls(tag) {
+  if (!TAG_RE.test(tag) || tag.includes("/")) {
+    throw new Error(`版本号格式无效：${tag}（示例：v1.0.0）`);
+  }
+  const encodedTag = encodeURIComponent(tag);
+  const archiveName = `v2echo-notifier-cf-${tag}.tar.gz`;
+  const base = `${RELEASE_WEB_BASE}/download/${encodedTag}`;
+  return {
+    tag,
+    archiveName,
+    archiveUrl: `${base}/${encodeURIComponent(archiveName)}`,
+    checksumUrl: `${base}/SHA256SUMS.txt`,
+  };
+}
+
+async function fetchDownload(url, fetcher = fetch) {
   assertAllowedDownloadUrl(url);
   let current = url;
   for (let hops = 0; hops < 4; hops++) {
-    const response = await fetch(current, {
+    const response = await fetcher(current, {
       redirect: "manual",
       headers: { "User-Agent": "v2echo-notifier-cf-updater" },
       signal: AbortSignal.timeout(30000),
@@ -283,28 +321,44 @@ async function fetchDownload(url) {
       continue;
     }
     if (!response.ok) {
-      throw new Error(`下载失败（HTTP ${response.status}）：${current}`);
+      const error = new Error(`下载失败（HTTP ${response.status}）：${current}`);
+      error.status = response.status;
+      throw error;
     }
     return response;
   }
   throw new Error("下载重定向次数过多。");
 }
 
-async function downloadAndExtractRelease(versionArg, workDir) {
-  const normalizedTag = versionArg
-    ? versionArg.startsWith("v")
-      ? versionArg
-      : `v${versionArg}`
-    : null;
-  if (normalizedTag && !TAG_RE.test(normalizedTag)) {
-    throw new Error(`版本号格式无效：${versionArg}（示例：v1.0.0）`);
+export async function resolveLatestReleaseTag(fetcher = fetch) {
+  const latestPageUrl = `${RELEASE_WEB_BASE}/latest`;
+  try {
+    const headResponse = await fetcher(latestPageUrl, {
+      method: "HEAD",
+      redirect: "manual",
+      headers: { "User-Agent": "v2echo-notifier-cf-updater" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (headResponse.status >= 300 && headResponse.status < 400) {
+      const tag = parseReleaseTagFromLocation(headResponse.headers.get("location"), latestPageUrl);
+      if (tag) return tag;
+      throw new Error(
+        "官方仓库尚未发布正式 Release；如在源码目录开发，可运行 npm run update -- --from-source。",
+      );
+    }
+    if (headResponse.status === 404) {
+      throw new Error(
+        "官方仓库尚未发布正式 Release；如在源码目录开发，可运行 npm run update -- --from-source。",
+      );
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("尚未发布正式 Release")) {
+      throw error;
+    }
+    // Fall back to GitHub REST API if the web redirect check could not complete.
   }
 
-  const apiUrl = normalizedTag
-    ? `${RELEASE_API_BASE}/tags/${encodeURIComponent(normalizedTag)}`
-    : `${RELEASE_API_BASE}/latest`;
-  console.log(`\n正在从 GitHub 获取${normalizedTag ? `版本 ${normalizedTag}` : "最新正式版本"}信息…`);
-  const metaResponse = await fetch(apiUrl, {
+  const metaResponse = await fetcher(`${RELEASE_API_BASE}/latest`, {
     headers: {
       Accept: "application/vnd.github+json",
       "User-Agent": "v2echo-notifier-cf-updater",
@@ -314,9 +368,12 @@ async function downloadAndExtractRelease(versionArg, workDir) {
   });
   if (metaResponse.status === 404) {
     throw new Error(
-      normalizedTag
-        ? `未找到官方发布版本 ${normalizedTag}，请检查版本号或前往 GitHub Releases 核对。`
-        : "官方仓库尚未发布正式 Release；如在源码目录开发，可运行 npm run update -- --from-source。",
+      "官方仓库尚未发布正式 Release；如在源码目录开发，可运行 npm run update -- --from-source。",
+    );
+  }
+  if (metaResponse.status === 403 || metaResponse.status === 429) {
+    throw new Error(
+      `GitHub API 触发限流（HTTP ${metaResponse.status}）；请稍后重试，或直接指定版本运行 npm run update -- v<版本号>（如使用终端代理可加 NODE_USE_ENV_PROXY=1）。`,
     );
   }
   if (!metaResponse.ok) {
@@ -324,20 +381,43 @@ async function downloadAndExtractRelease(versionArg, workDir) {
   }
 
   const release = await metaResponse.json();
-  const tag = String(release?.tag_name ?? "");
-  const assets = Array.isArray(release?.assets) ? release.assets : [];
-  const archiveName = `v2echo-notifier-cf-${tag}.tar.gz`;
-  const archiveAsset = assets.find((item) => item?.name === archiveName);
-  const checksumAsset = assets.find((item) => item?.name === "SHA256SUMS.txt");
-  if (!archiveAsset?.browser_download_url || !checksumAsset?.browser_download_url) {
-    throw new Error(`Release ${tag} 缺少预构建包或 SHA256SUMS.txt。`);
+  const tag = String(release?.tag_name ?? "").trim();
+  if (!TAG_RE.test(tag)) {
+    throw new Error("未识别到有效的官方发布版本号。");
+  }
+  return tag;
+}
+
+export async function downloadAndExtractRelease(versionArg, workDir, fetcher = fetch) {
+  const normalizedTag = versionArg
+    ? versionArg.startsWith("v")
+      ? versionArg
+      : `v${versionArg}`
+    : null;
+  if (normalizedTag && !TAG_RE.test(normalizedTag)) {
+    throw new Error(`版本号格式无效：${versionArg}（示例：v1.0.0）`);
   }
 
+  console.log(`\n正在获取${normalizedTag ? `版本 ${normalizedTag} ` : "最新正式版本"}发布包…`);
+  const tag = normalizedTag ?? (await resolveLatestReleaseTag(fetcher));
+  const { archiveName, archiveUrl, checksumUrl } = releaseAssetUrls(tag);
+
   console.log(`正在下载 ${archiveName} 与 SHA256SUMS.txt…`);
-  const [archiveRes, checksumRes] = await Promise.all([
-    fetchDownload(archiveAsset.browser_download_url),
-    fetchDownload(checksumAsset.browser_download_url),
-  ]);
+  let archiveRes;
+  let checksumRes;
+  try {
+    [archiveRes, checksumRes] = await Promise.all([
+      fetchDownload(archiveUrl, fetcher),
+      fetchDownload(checksumUrl, fetcher),
+    ]);
+  } catch (error) {
+    if (error && typeof error === "object" && "status" in error && error.status === 404) {
+      throw new Error(
+        `未找到官方发布版本 ${tag} 或缺少预构建包，请检查版本号或前往 GitHub Releases 核对。`,
+      );
+    }
+    throw error;
+  }
   const archivePath = path.join(workDir, archiveName);
   writeFileSync(archivePath, Buffer.from(await archiveRes.arrayBuffer()));
   const checksumText = await checksumRes.text();

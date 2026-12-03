@@ -3,7 +3,9 @@ import {
   APP_VERSION,
   compareVersions,
   LATEST_RELEASE_API_URL,
+  LATEST_RELEASE_PAGE_URL,
   normalizeVersion,
+  RELEASE_REPO,
   RELEASES_PAGE_URL,
 } from "../shared/version";
 import type { UpstreamFetch } from "./types";
@@ -33,6 +35,70 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
   return text + decoder.decode();
 }
 
+function parseTagFromReleaseRedirect(location: string | null): string | null {
+  if (!location) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(location, LATEST_RELEASE_PAGE_URL);
+  } catch {
+    return null;
+  }
+  const prefix = `/${RELEASE_REPO}/releases/tag/`;
+  if (parsed.origin !== "https://github.com" || !parsed.pathname.startsWith(prefix)) {
+    return null;
+  }
+  let tag: string;
+  try {
+    tag = decodeURIComponent(parsed.pathname.slice(prefix.length).replace(/\/+$/, ""));
+  } catch {
+    return null;
+  }
+  if (!tag || tag.includes("/")) return null;
+  return tag;
+}
+
+function buildVersionResult(
+  currentVersion: string,
+  tag: string,
+  publishedAt: string | null,
+  now: number,
+): VersionCheckResult | null {
+  const latest = normalizeVersion(tag);
+  if (!latest) return null;
+  const cmp = compareVersions(currentVersion, latest);
+  return {
+    current_version: currentVersion,
+    latest_version: latest,
+    has_update: cmp === -1,
+    release_url: `${RELEASES_PAGE_URL}/tag/${encodeURIComponent(tag)}`,
+    published_at: publishedAt,
+    checked_at: now,
+  };
+}
+
+async function checkLatestReleaseViaRedirect(
+  fetcher: UpstreamFetch,
+  currentVersion: string,
+  now: number,
+): Promise<VersionCheckResult | null> {
+  try {
+    const response = await fetcher(LATEST_RELEASE_PAGE_URL, {
+      method: "HEAD",
+      redirect: "manual",
+      headers: {
+        "User-Agent": `v2echo-notifier-cf/${currentVersion}`,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.status < 300 || response.status >= 400) return null;
+    const tag = parseTagFromReleaseRedirect(response.headers.get("location"));
+    if (!tag) return null;
+    return buildVersionResult(currentVersion, tag, null, now);
+  } catch {
+    return null;
+  }
+}
+
 /** Read the latest published full release from the notifier's public repository. */
 export async function checkLatestRelease(
   fetcher: UpstreamFetch = fetch,
@@ -52,6 +118,8 @@ export async function checkLatestRelease(
       signal: AbortSignal.timeout(8000),
     });
   } catch {
+    const fallback = await checkLatestReleaseViaRedirect(fetcher, currentVersion, now);
+    if (fallback) return fallback;
     return {
       current_version: currentVersion,
       latest_version: null,
@@ -75,6 +143,8 @@ export async function checkLatestRelease(
     };
   }
   if (response.status === 403 || response.status === 429) {
+    const fallback = await checkLatestReleaseViaRedirect(fetcher, currentVersion, now);
+    if (fallback) return fallback;
     return {
       current_version: currentVersion,
       latest_version: null,
@@ -117,8 +187,12 @@ export async function checkLatestRelease(
     published_at?: unknown;
   } | null;
   const tag = typeof data?.tag_name === "string" ? data.tag_name.trim() : "";
-  const latest = normalizeVersion(tag);
-  if (!latest) {
+  const publishedAt =
+    typeof data?.published_at === "string" && !Number.isNaN(Date.parse(data.published_at))
+      ? data.published_at
+      : null;
+  const result = buildVersionResult(currentVersion, tag, publishedAt, now);
+  if (!result) {
     return {
       current_version: currentVersion,
       latest_version: null,
@@ -129,19 +203,5 @@ export async function checkLatestRelease(
       note: "未识别到有效的发布版本号。",
     };
   }
-
-  const publishedAt =
-    typeof data?.published_at === "string" && !Number.isNaN(Date.parse(data.published_at))
-      ? data.published_at
-      : null;
-  const cmp = compareVersions(currentVersion, latest);
-
-  return {
-    current_version: currentVersion,
-    latest_version: latest,
-    has_update: cmp === -1,
-    release_url: `${RELEASES_PAGE_URL}/tag/${encodeURIComponent(tag)}`,
-    published_at: publishedAt,
-    checked_at: now,
-  };
+  return result;
 }

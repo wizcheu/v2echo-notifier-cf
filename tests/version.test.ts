@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { compareVersions, normalizeVersion, RELEASES_PAGE_URL } from "../shared/version";
+import {
+  compareVersions,
+  LATEST_RELEASE_API_URL,
+  LATEST_RELEASE_PAGE_URL,
+  normalizeVersion,
+  RELEASES_PAGE_URL,
+} from "../shared/version";
 import { checkLatestRelease } from "../worker/version";
 
 describe("version comparison helpers", () => {
@@ -82,5 +88,49 @@ describe("checkLatestRelease", () => {
     );
     expect(result.has_update).toBe(true);
     expect(result.release_url).toBe(`${RELEASES_PAGE_URL}/tag/1.2.3`);
+  });
+
+  it("falls back to GitHub releases redirect when the REST API is rate limited", async () => {
+    const result = await checkLatestRelease(
+      async (input) => {
+        const url = typeof input === "string" ? input : input.url;
+        if (url === LATEST_RELEASE_API_URL) {
+          return new Response("API rate limit exceeded", { status: 403 });
+        }
+        if (url === LATEST_RELEASE_PAGE_URL) {
+          return new Response(null, {
+            status: 302,
+            headers: { Location: `${RELEASES_PAGE_URL}/tag/v1.3.0` },
+          });
+        }
+        return new Response("unexpected", { status: 500 });
+      },
+      "1.2.0",
+      1700000000000,
+    );
+    expect(result).toEqual({
+      current_version: "1.2.0",
+      latest_version: "1.3.0",
+      has_update: true,
+      release_url: `${RELEASES_PAGE_URL}/tag/v1.3.0`,
+      published_at: null,
+      checked_at: 1700000000000,
+    });
+
+    const untrusted = await checkLatestRelease(
+      async (input) => {
+        const url = typeof input === "string" ? input : input.url;
+        if (url === LATEST_RELEASE_API_URL) return new Response("limit", { status: 429 });
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "https://evil.example/wizcheu/v2echo-notifier-cf/releases/tag/v9.9.9" },
+        });
+      },
+      "1.2.0",
+      1,
+    );
+    expect(untrusted.has_update).toBe(false);
+    expect(untrusted.latest_version).toBeNull();
+    expect(untrusted.note).toContain("限流");
   });
 });

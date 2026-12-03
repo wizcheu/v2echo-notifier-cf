@@ -2,6 +2,7 @@ declare const __APP_VERSION__: string | undefined;
 
 export const RELEASE_REPO = "wizcheu/v2echo-notifier-cf";
 export const RELEASES_PAGE_URL = `https://github.com/${RELEASE_REPO}/releases`;
+export const LATEST_RELEASE_PAGE_URL = `${RELEASES_PAGE_URL}/latest`;
 export const LATEST_RELEASE_API_URL = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
 
 export const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;

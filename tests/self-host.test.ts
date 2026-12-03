@@ -1,15 +1,20 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildDeploymentConfig,
   detectGatedMigrations,
+  downloadAndExtractRelease,
   ensureSecretsFile,
   parseJsonOutput,
+  parseReleaseTagFromLocation,
   parseSecretsEnv,
   patchWorkerConfig,
+  releaseAssetUrls,
+  resolveLatestReleaseTag,
   verifySha256,
 } from "../scripts/self-host.mjs";
 import {
@@ -167,5 +172,79 @@ describe("self-host deployment helpers", () => {
       "0018_multi_account.sql",
     ]);
     expect(detectGatedMigrations(["0020_check_interval_defaults.sql", "0021_check_errors_ack.sql"])).toEqual([]);
+  });
+
+  it("parses release tags from GitHub redirect locations and builds direct asset URLs", () => {
+    expect(parseReleaseTagFromLocation("https://github.com/wizcheu/v2echo-notifier-cf/releases/tag/v0.0.6")).toBe(
+      "v0.0.6",
+    );
+    expect(parseReleaseTagFromLocation("/wizcheu/v2echo-notifier-cf/releases/tag/0.0.7-rc.1/")).toBe("0.0.7-rc.1");
+    expect(parseReleaseTagFromLocation("https://github.com/wizcheu/v2echo-notifier-cf/releases")).toBeNull();
+    expect(parseReleaseTagFromLocation("https://evil.example/wizcheu/v2echo-notifier-cf/releases/tag/v0.0.6")).toBeNull();
+    expect(parseReleaseTagFromLocation("https://github.com/wizcheu/other/releases/tag/v0.0.6")).toBeNull();
+
+    expect(releaseAssetUrls("v0.0.6")).toEqual({
+      tag: "v0.0.6",
+      archiveName: "v2echo-notifier-cf-v0.0.6.tar.gz",
+      archiveUrl: "https://github.com/wizcheu/v2echo-notifier-cf/releases/download/v0.0.6/v2echo-notifier-cf-v0.0.6.tar.gz",
+      checksumUrl: "https://github.com/wizcheu/v2echo-notifier-cf/releases/download/v0.0.6/SHA256SUMS.txt",
+    });
+  });
+
+  it("resolves latest release tag via web redirect without hitting api.github.com", async () => {
+    const requested: string[] = [];
+    const tag = await resolveLatestReleaseTag(async (url, init) => {
+      requested.push(`${init?.method ?? "GET"} ${url}`);
+      if (String(url).startsWith("https://api.github.com/")) {
+        return new Response("rate limited", { status: 403 });
+      }
+      return new Response(null, {
+        status: 302,
+        headers: { location: "https://github.com/wizcheu/v2echo-notifier-cf/releases/tag/v0.0.6" },
+      });
+    });
+    expect(tag).toBe("v0.0.6");
+    expect(requested).toEqual(["HEAD https://github.com/wizcheu/v2echo-notifier-cf/releases/latest"]);
+  });
+
+  it("downloads explicit releases directly without querying api.github.com", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "v2echo-release-dl-"));
+    tempDirs.push(dir);
+    const payloadDir = path.join(dir, "payload");
+    const workDir = path.join(dir, "work");
+    mkdirSync(payloadDir, { recursive: true });
+    mkdirSync(workDir, { recursive: true });
+    writeFileSync(path.join(payloadDir, "release.json"), '{"version":"0.0.6"}\n');
+    const tarPath = path.join(dir, "v2echo-notifier-cf-v0.0.6.tar.gz");
+    const packed = spawnSync("tar", ["-czf", tarPath, "-C", payloadDir, "."], { encoding: "utf8" });
+    expect(packed.status).toBe(0);
+    const archiveBytes = readFileSync(tarPath);
+    const digest = createHash("sha256").update(archiveBytes).digest("hex");
+
+    const requested: string[] = [];
+    const result = await downloadAndExtractRelease("0.0.6", workDir, async (url) => {
+      const target = String(url);
+      requested.push(target);
+      if (target.startsWith("https://api.github.com/")) {
+        return new Response("API rate limit exceeded", { status: 403 });
+      }
+      if (target === "https://github.com/wizcheu/v2echo-notifier-cf/releases/download/v0.0.6/v2echo-notifier-cf-v0.0.6.tar.gz") {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://release-assets.githubusercontent.com/assets/v0.0.6.tar.gz" },
+        });
+      }
+      if (target === "https://release-assets.githubusercontent.com/assets/v0.0.6.tar.gz") {
+        return new Response(archiveBytes, { status: 200 });
+      }
+      if (target === "https://github.com/wizcheu/v2echo-notifier-cf/releases/download/v0.0.6/SHA256SUMS.txt") {
+        return new Response(`${digest}  v2echo-notifier-cf-v0.0.6.tar.gz\n`, { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    expect(result.tag).toBe("v0.0.6");
+    expect(readFileSync(path.join(result.extractDir, "release.json"), "utf8")).toBe('{"version":"0.0.6"}\n');
+    expect(requested.some((url) => url.startsWith("https://api.github.com/"))).toBe(false);
   });
 });
