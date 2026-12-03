@@ -207,7 +207,7 @@ export function EventRow({
             <EventTypeIcon type={event.type} className="size-3.5" />
           </div>
           <div className="min-w-0">
-            <p className="truncate font-medium">{label}</p>
+            <p className="truncate text-sm leading-snug font-medium">{label}</p>
             <p className="text-xs text-muted-foreground">
               {source}
               <span className="tabular-nums sm:hidden">

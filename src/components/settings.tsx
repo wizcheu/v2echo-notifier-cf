@@ -190,8 +190,12 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
   const hasUpdate = Boolean(releaseCheck.result?.has_update)
 
   return (
-    <div className="flex flex-col">
-      <PageHeader large title="设置" separator />
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="设置"
+        description="管理通知策略、账号凭据、接收设备与系统设置。"
+        separator
+      />
 
       <div className="flex flex-1 flex-col gap-6 lg:flex-row lg:gap-10">
         <aside className="lg:sticky lg:top-20 lg:w-48 lg:shrink-0 lg:self-start">
@@ -258,10 +262,13 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
         </aside>
 
         <div className="min-w-0 flex-1">
-          <div key={tab} className="animate-page-in flex flex-col gap-7">
+          <div key={tab} className="animate-page-in flex flex-col gap-8">
             {tab === 'notifications' && (
               <>
-                <SettingsSection title="通知服务">
+                <SettingsSection
+                  title="通知服务"
+                  description="控制当前账号的定时检查与推送总开关。"
+                >
                   <SettingsRow
                     label="自动检查与推送"
                     description={
@@ -275,7 +282,10 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                   </SettingsRow>
                 </SettingsSection>
 
-                <SettingsSection title="检查时段与频率" description="北京时间">
+                <SettingsSection
+                  title="检查时段与频率"
+                  description="设置每日北京时间运行时段与常规检查间隔。"
+                >
                   <div className="overflow-hidden rounded-xl border bg-card">
                     <CheckSchedule
                       draft={scheduleDraft}
@@ -321,7 +331,10 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                   </div>
                 </SettingsSection>
 
-                <SettingsSection title="测试推送">
+                <SettingsSection
+                  title="测试推送"
+                  description="发送模拟通知验证 APNs 推送链路。"
+                >
                   <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:p-5">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <Select
@@ -551,24 +564,37 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                   description="在 V2Echo App 的「通知设置 → 个人提醒」中扫描下方二维码。"
                 >
                   {s.binding_id && !pairingInvalid ? (
-                    <Collapsible open={pairOpen} onOpenChange={setPairOpen}>
-                      <CollapsibleTrigger asChild>
-                        <Button variant="outline" size="sm">
-                          {pairOpen ? '收起配对二维码' : '添加新设备二维码'}
-                        </Button>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="CollapsibleContent pt-4">
-                        <PairingQR onPaired={() => setPairOpen(false)} />
-                      </CollapsibleContent>
-                    </Collapsible>
+                    <div className="rounded-xl border bg-card p-4 sm:p-5">
+                      <Collapsible open={pairOpen} onOpenChange={setPairOpen}>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <p className="text-sm font-medium">新设备配对码</p>
+                            <p className="text-xs text-muted-foreground">
+                              展开后在另一台设备的 V2Echo App 中扫描即可。
+                            </p>
+                          </div>
+                          <CollapsibleTrigger asChild>
+                            <Button variant="outline" size="sm">
+                              {pairOpen ? '收起配对二维码' : '添加新设备二维码'}
+                            </Button>
+                          </CollapsibleTrigger>
+                        </div>
+                        <CollapsibleContent className="CollapsibleContent pt-4">
+                          <div className="border-t pt-4">
+                            <PairingQR
+                              embedded
+                              onPaired={() => setPairOpen(false)}
+                            />
+                          </div>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    </div>
                   ) : (
                     <PairingQR onPaired={() => setPairOpen(false)} />
                   )}
 
                   {!s.binding_id && (
-                    <div className="border-t pt-4">
-                      <TransferPairing onPaired={() => setPairOpen(false)} />
-                    </div>
+                    <TransferPairing onPaired={() => setPairOpen(false)} />
                   )}
                 </SettingsSection>
               </>
@@ -588,7 +614,10 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                 >
                   <Quota />
                 </SettingsSection>
-                <SettingsSection title="版本与更新">
+                <SettingsSection
+                  title="版本与更新"
+                  description="查看当前运行版本与最新 GitHub 正式版。"
+                >
                   <VersionInfo releaseCheck={releaseCheck} />
                 </SettingsSection>
               </>
@@ -628,18 +657,27 @@ function NotificationServiceSwitch() {
 function TransferPairing({ onPaired }: { onPaired: () => void }) {
   const [open, setOpen] = useState(false)
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          className="text-xs font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
-        >
-          {open ? '收起迁移选项' : '从旧版通知助手迁移设备…'}
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="CollapsibleContent pt-4">
-        <PairingQR transfer onPaired={onPaired} />
-      </CollapsibleContent>
-    </Collapsible>
+    <div className="rounded-xl border bg-card p-4 sm:p-5">
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-sm font-medium">从旧版通知助手迁移</p>
+            <p className="text-xs text-muted-foreground">
+              保留原设备配对身份，通过旧助手扫码确认迁移。
+            </p>
+          </div>
+          <CollapsibleTrigger asChild>
+            <Button variant="outline" size="sm">
+              {open ? '收起迁移选项' : '展开迁移二维码'}
+            </Button>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="CollapsibleContent pt-4">
+          <div className="border-t pt-4">
+            <PairingQR transfer embedded onPaired={onPaired} />
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   )
 }

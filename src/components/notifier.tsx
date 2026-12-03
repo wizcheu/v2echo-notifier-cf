@@ -218,7 +218,7 @@ export default function Notifier() {
       : 0
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <PageHeader
         title={
           <span className="inline-flex flex-wrap items-center gap-2.5">
@@ -228,6 +228,7 @@ export default function Notifier() {
             </StatusBadge>
           </span>
         }
+        description="账号运行状态、近 7 天调用趋势与最近通知。"
         actions={
           <>
             {canToggleService && !needsSetup && (
@@ -409,7 +410,7 @@ export default function Notifier() {
           </CardHeader>
           <CardContent className="ps-2">
             {chartData.some((day) => day.invocations > 0) ? (
-              <div className="h-[228px] w-full">
+              <div className="h-[236px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} barCategoryGap="24%">
                     <CartesianGrid
@@ -458,7 +459,7 @@ export default function Notifier() {
                 </ResponsiveContainer>
               </div>
             ) : (
-              <div className="grid h-[228px] place-items-center text-sm text-muted-foreground">
+              <div className="grid h-[236px] place-items-center text-sm text-muted-foreground">
                 暂无近 7 天调用数据。
               </div>
             )}
@@ -467,15 +468,22 @@ export default function Notifier() {
 
         <Card className="gap-4 py-5 lg:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-            <CardTitle>最近通知</CardTitle>
-            <Button variant="ghost" size="sm" asChild>
+            <div>
+              <CardTitle>最近通知</CardTitle>
+              <CardDescription className="mt-1">
+                {recent.length
+                  ? `近 ${recent.length} 条推送投递动态`
+                  : '暂无推送投递动态'}
+              </CardDescription>
+            </div>
+            <Button variant="ghost" size="sm" asChild className="shrink-0">
               <a href="#notifications" className="text-muted-foreground">
                 全部
                 <ArrowRight className="size-3.5" />
               </a>
             </Button>
           </CardHeader>
-          <CardContent className="grid gap-0.5">
+          <CardContent className="grid min-h-[236px] content-start gap-0.5">
             {recent.length ? (
               recent.map((event) => {
                 const status = eventStatusMeta(event)
@@ -506,7 +514,7 @@ export default function Notifier() {
                 )
               })
             ) : (
-              <div className="grid h-[240px] place-items-center text-sm text-muted-foreground">
+              <div className="grid h-[236px] place-items-center text-sm text-muted-foreground">
                 暂时没有推送记录。
               </div>
             )}
@@ -515,7 +523,7 @@ export default function Notifier() {
       </div>
 
       <Card className="gap-0 overflow-hidden py-0">
-        <div className="flex items-center justify-between gap-2 border-b px-5 py-3.5">
+        <div className="flex items-center justify-between gap-2 border-b px-6 py-4">
           <p className="text-sm font-semibold">监测通道</p>
           <a
             href="#checks"
@@ -532,7 +540,7 @@ export default function Notifier() {
               <a
                 key={channel.id}
                 href={`#${channel.href}`}
-                className="group flex flex-col gap-1.5 px-5 py-4 transition-colors hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none"
+                className="group flex flex-col gap-1.5 px-6 py-4 transition-colors hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-medium">{channel.name}</span>

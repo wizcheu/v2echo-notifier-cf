@@ -208,7 +208,7 @@ export default function WatchedTopics() {
     : 0
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <PageHeader
         title={
           <span className="inline-flex items-center gap-2.5">
@@ -447,7 +447,7 @@ export default function WatchedTopics() {
                             href={`https://www.v2ex.com/t/${rule.topic_id}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-baseline gap-1 font-medium underline-offset-4 hover:underline"
+                            className="inline-flex items-baseline gap-1 text-sm leading-snug font-medium underline-offset-4 hover:underline"
                           >
                             <span className="line-clamp-2">{title}</span>
                           </a>

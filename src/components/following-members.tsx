@@ -211,7 +211,7 @@ export default function FollowingMembers() {
   const hasFilter = Boolean(activeMember || needle)
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <PageHeader
         title={
           <span className="inline-flex flex-wrap items-center gap-2.5">

@@ -34,7 +34,7 @@ export function WatchPairing() {
           {watches.clients.map((client) => (
             <li
               key={client.id}
-              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <div className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted/40 text-muted-foreground">

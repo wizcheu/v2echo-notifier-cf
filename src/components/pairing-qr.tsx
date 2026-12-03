@@ -6,6 +6,7 @@ import type {
   PairingInvitation,
 } from '../../shared/contracts'
 import { performAction, useStore } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,9 +19,11 @@ import { Spinner } from '@/components/ui/spinner'
 export function PairingQR({
   onPaired,
   transfer = false,
+  embedded = false,
 }: {
   onPaired: () => void
   transfer?: boolean
+  embedded?: boolean
 }) {
   const s = useStore((state) => state.data!.notifier)
   const busy = useStore((state) => state.busy)
@@ -149,7 +152,12 @@ export function PairingQR({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5">
+    <div
+      className={cn(
+        'flex flex-col gap-4',
+        !embedded && 'rounded-xl border bg-card p-4 sm:p-5'
+      )}
+    >
       <p className="text-xs leading-relaxed text-muted-foreground">
         {s.username && <>请使用 @{s.username} 登录的 App 扫码。</>}
         {transfer

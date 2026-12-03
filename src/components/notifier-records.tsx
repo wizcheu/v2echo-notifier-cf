@@ -155,7 +155,7 @@ function CheckRow({
       className="cursor-pointer focus-visible:bg-muted/60 focus-visible:outline-none"
     >
       <TableCell className="py-3 ps-4 whitespace-normal">
-        <p className="truncate font-medium">{source}</p>
+        <p className="truncate text-sm leading-snug font-medium">{source}</p>
         {showDetailHint && (
           <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
             {item.detail}
@@ -366,7 +366,7 @@ function RecordsView({ view }: { view: View }) {
     .join('、')
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <PageHeader
         title={title}
         description={description}

@@ -741,21 +741,41 @@ async function runSetup(args) {
   }
 }
 
+function readLocalPackageVersion() {
+  const pkgPath = path.join(ROOT, "package.json");
+  if (!existsSync(pkgPath)) return null;
+  try {
+    const version = String(JSON.parse(readFileSync(pkgPath, "utf8")).version ?? "").trim();
+    return version ? version.replace(/^v/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
 async function runUpdate(args) {
   checkNodeVersion();
   ensureCfInstalled();
 
   const deployPath = path.join(ROOT, "deployment.local.json");
   if (!existsSync(deployPath)) {
-    throw new Error("未找到 deployment.local.json。首次部署请先运行 npm run setup。");
+    throw new Error(
+      "未找到 deployment.local.json。首次部署请先运行 npm run setup；若已有部署，请切回原部署目录后再执行 npm run update。",
+    );
   }
   const config = buildDeploymentConfig(JSON.parse(readFileSync(deployPath, "utf8")));
   const accountEnv = { CLOUDFLARE_ACCOUNT_ID: config.accountId };
   const fromSource = args.includes("--from-source");
   const versionArg = args.find((arg) => !arg.startsWith("-"));
+  const localVersion = readLocalPackageVersion();
 
-  console.log(`=== 更新 V2Echo 通知助手（${config.workerName}）===`);
-  console.log("说明：常规更新仅应用新增数据库迁移并发布新版代码，不会修改云端密钥或清空数据。");
+  console.log(`=== 原地覆盖更新 V2Echo 通知助手（${config.workerName}）===`);
+  console.log(
+    `目标资源：Worker ${config.workerName} · D1 ${config.databaseId} · Account ${config.accountId}` +
+      (config.domain ? ` · 域名 https://${config.domain}` : ""),
+  );
+  console.log(
+    `更新方式：${fromSource ? "从本地源码重新构建后，" : "直接拉取官方预构建包，"}原地覆盖更新 Cloudflare 上已有同名 Worker（不会新建第二个 Worker，保留云端密钥、D1 数据与配对）。`,
+  );
 
   if (fromSource) {
     if (!existsSync(path.join(ROOT, "vite.config.ts"))) {
@@ -765,7 +785,7 @@ async function runUpdate(args) {
     runInteractive(cfBin, ["d1", "migrations", "apply", config.databaseId], { env: accountEnv });
     runInteractive(npmBin, ["run", "build"]);
     runInteractive(cfBin, ["deploy", "--prebuilt", "--mode", "production"], { env: accountEnv });
-    console.log("\n从本地源码更新完成。");
+    console.log(`\n已在 Cloudflare 原地覆盖更新 Worker「${config.workerName}」（本地源码构建）。`);
     return;
   }
 
@@ -780,11 +800,15 @@ async function runUpdate(args) {
       { cwd: extractDir, env: accountEnv },
     );
     patchWorkerConfigFile(extractDir, config);
+    console.log(
+      `\n即将使用官方预构建包 ${tag}${localVersion ? `（当前目录包版本 v${localVersion}）` : ""} 原地覆盖部署 Worker「${config.workerName}」…`,
+    );
     runInteractive(cfBin, ["deploy", "--prebuilt", "--mode", "production"], {
       cwd: extractDir,
       env: accountEnv,
     });
-    console.log(`\n已成功更新到官方版本 ${tag}。`);
+    console.log(`\n已在 Cloudflare 原地覆盖更新 Worker「${config.workerName}」至 ${tag}。`);
+    console.log("云端密钥（ADMIN_TOKEN / NOTIFIER_KEY）、D1 数据与设备配对均已保留；刷新管理台即可看到新版本。");
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

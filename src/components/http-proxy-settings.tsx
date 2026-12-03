@@ -67,7 +67,7 @@ export function HttpProxySettings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 sm:p-5">
         <div className="flex min-w-0 items-center gap-3">
           <div className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted/40 text-muted-foreground">
             <Globe className="size-4" aria-hidden="true" />

@@ -209,7 +209,7 @@ function MessagesView({
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <PageHeader
         title="个人消息"
         description={
@@ -265,7 +265,7 @@ function MessagesView({
           type="search"
           aria-label="搜索个人消息"
           placeholder="搜索标题或内容…"
-          className="h-8 w-full sm:w-56 lg:w-64"
+          className="h-8 w-full sm:w-64"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />

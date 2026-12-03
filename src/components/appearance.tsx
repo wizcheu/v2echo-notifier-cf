@@ -93,7 +93,10 @@ export function Appearance() {
   const { accent, setAccent } = useAccent()
 
   return (
-    <SettingsSection title="外观">
+    <SettingsSection
+      title="外观"
+      description="自定义界面主题模式与主色调，偏好保存在当前浏览器中。"
+    >
       <div className="flex flex-col divide-y rounded-xl border bg-card">
         <div className="space-y-3 p-4 sm:p-5">
           <p className="text-sm font-medium">主题模式</p>

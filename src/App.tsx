@@ -298,7 +298,7 @@ function Dashboard() {
               }
             >
               {!accounts.length ? (
-                <div className="animate-page-in flex flex-col gap-6">
+                <div className="animate-page-in flex flex-1 flex-col gap-4 sm:gap-6">
                   <PageHeader
                     title="连接你的第一个账号"
                     description="填写 V2EX Cookie 与个人访问令牌，验证通过后即可开始接收通知。"

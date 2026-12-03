@@ -28,7 +28,7 @@ export function MetricCard({
         className
       )}
     >
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 px-5 pb-0">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 px-6 pb-0">
         <CardTitle className="text-sm font-medium text-muted-foreground">
           {label}
         </CardTitle>
@@ -42,7 +42,7 @@ export function MetricCard({
           )}
         </div>
       </CardHeader>
-      <CardContent className="px-5">
+      <CardContent className="px-6">
         <div
           className={cn(
             'text-2xl font-bold tracking-tight tabular-nums',

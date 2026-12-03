@@ -78,7 +78,7 @@ export function Quota() {
           return (
             <div
               key={row.label}
-              className="flex flex-col gap-2 rounded-xl border bg-card p-4"
+              className="flex flex-col gap-2 rounded-xl border bg-card p-4 sm:p-5"
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-muted-foreground">
@@ -110,66 +110,68 @@ export function Quota() {
         })}
       </div>
 
-      <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:px-5">
-        <div className="space-y-0.5">
-          <p className="text-xs text-muted-foreground">今日 V2EX API 请求</p>
-          <p className="text-sm font-medium tabular-nums">
-            {format(attempts)} 次
-          </p>
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
+          <div className="space-y-0.5">
+            <p className="text-xs text-muted-foreground">今日 V2EX API 请求</p>
+            <p className="text-sm font-medium tabular-nums">
+              {format(attempts)} 次
+            </p>
+          </div>
+          <div className="space-y-0.5">
+            <p className="text-xs text-muted-foreground">
+              API 剩余配额
+              {budget && (
+                <span className="ms-1.5">
+                  （采样于 {time(budget.finished_at ?? budget.attempted_at)}）
+                </span>
+              )}
+            </p>
+            <p className="text-sm font-medium tabular-nums">
+              {budget?.remaining == null ? '等待首次采样' : format(budget.remaining)}
+              {budget?.budget_limit != null && (
+                <span className="font-normal text-muted-foreground">
+                  {' '}
+                  / {format(budget.budget_limit)}
+                </span>
+              )}
+            </p>
+          </div>
         </div>
-        <div className="space-y-0.5">
-          <p className="text-xs text-muted-foreground">
-            API 剩余配额
-            {budget && (
-              <span className="ms-1.5">
-                （采样于 {time(budget.finished_at ?? budget.attempted_at)}）
-              </span>
-            )}
-          </p>
-          <p className="text-sm font-medium tabular-nums">
-            {budget?.remaining == null ? '等待首次采样' : format(budget.remaining)}
-            {budget?.budget_limit != null && (
-              <span className="font-normal text-muted-foreground">
-                {' '}
-                / {format(budget.budget_limit)}
-              </span>
-            )}
-          </p>
-        </div>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={
-            busy || !s.enabled || !canRun || !checkWindow(d.now, s).open
-          }
-          onClick={() => void action('/notifier/tick', 'POST')}
-        >
-          <Play className="size-3.5" />
-          立即执行检查
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={
-            busy || !s.binding_id || !s.storage_ready || s.blocked === 'pairing'
-          }
-          onClick={() => void action('/notifier/watch/sync', 'POST')}
-        >
-          <RefreshCw className="size-3.5" />
-          同步关注规则
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ms-auto text-muted-foreground"
-          onClick={() => (window.location.hash = 'checks')}
-        >
-          查看检查日志
-          <ArrowRight className="size-3.5" />
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 border-t bg-muted/25 px-4 py-3 sm:px-5">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={
+              busy || !s.enabled || !canRun || !checkWindow(d.now, s).open
+            }
+            onClick={() => void action('/notifier/tick', 'POST')}
+          >
+            <Play className="size-3.5" />
+            立即执行检查
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={
+              busy || !s.binding_id || !s.storage_ready || s.blocked === 'pairing'
+            }
+            onClick={() => void action('/notifier/watch/sync', 'POST')}
+          >
+            <RefreshCw className="size-3.5" />
+            同步关注规则
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ms-auto text-muted-foreground"
+            onClick={() => (window.location.hash = 'checks')}
+          >
+            查看检查日志
+            <ArrowRight className="size-3.5" />
+          </Button>
+        </div>
       </div>
     </div>
   )
