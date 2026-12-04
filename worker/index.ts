@@ -1,5 +1,5 @@
 import { isAppPairingRequest, watchAppRequest, WatchError } from "./notifier/watch-local";
-import { Context } from "./notifier/context";
+import { Context, NotifierLeaseBusy } from "./notifier/context";
 import { Database } from "./db";
 import { apiUsageState } from "./api-usage";
 import {
@@ -45,6 +45,11 @@ const json = (data: unknown, status = 200) =>
 // Lets the app show how long a cooldown lasts instead of inviting blind retries.
 const retryField = (error: NotifierError) =>
   error.retryAt > Date.now() ? { retry_at: error.retryAt } : {};
+function pairingRetry(status: number, error: string, message: string, seconds: number) {
+  const response = json({ error, message, retry_at: Date.now() + seconds * 1000 }, status);
+  response.headers.set("Retry-After", String(seconds));
+  return response;
+}
 async function body(request: Request, maxBytes = 4096): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.startsWith("application/json"))
     throw new Error("input");
@@ -231,11 +236,7 @@ export default {
       if (nativeWatch) {
         if (isAppPairingRequest(request.method, url.pathname)) {
           const { success } = await env.APP_PAIR_RATE_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "local" });
-          if (!success) {
-            const response = json({ error: "rate_limited", message: "配对请求过于频繁，请稍后重试", retry_at: Date.now() + 60000 }, 429);
-            response.headers.set("Retry-After", "60");
-            return response;
-          }
+          if (!success) return pairingRetry(429, "rate_limited", "配对请求过于频繁，请稍后重试", 60);
         }
         const result = await watchAppRequest(request, new Context(db, { ...env, outbound }, ""), () => body(request, 16384));
         recordUsage = true;
@@ -245,6 +246,8 @@ export default {
     } catch (error) {
       if (error instanceof ProxySettingsError)
         return json({ error: error.message }, 400);
+      if (error instanceof NotifierLeaseBusy && isAppPairingRequest(request.method, url.pathname))
+        return pairingRetry(409, "pairing_busy", "助手正在处理其他任务，请稍后重试上次连接。", 5);
       if (error instanceof WatchError) return json({ error: nativeWatch ? error.code : error.message, message: error.message, ...retryField(error) }, error.status);
       if (error instanceof NotifierError)
         return json({ error: error.message, ...retryField(error) }, error.status);

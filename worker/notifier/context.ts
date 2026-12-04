@@ -59,6 +59,10 @@ export class Context {
     await this.save([this.sql(sql, ...args)]);
   }
 }
+export class NotifierLeaseBusy extends NotifierError {
+  constructor() { super("正在执行其他任务或处于请求间隔，请稍后刷新"); }
+}
+
 export async function locked<T>(
   db: Database,
   env: Env,
@@ -77,8 +81,7 @@ export async function locked<T>(
     Number(respectInterval),
     now,
   );
-  if (!result.meta.changes)
-    throw new NotifierError("正在执行其他任务或处于请求间隔，请稍后刷新");
+  if (!result.meta.changes) throw new NotifierLeaseBusy();
   const c = new Context(db, env, lease, fetcher, now, accountID);
   try {
     return await job(c);

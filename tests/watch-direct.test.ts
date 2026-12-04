@@ -86,7 +86,16 @@ it("rejects invalid App invitations before the shared lease or usage write", asy
   await db.prepare("UPDATE notifier_pairing_invitation SET content_enc=?").bind(saved).run();
   expect(await usage()).toBe(before);
   expect(await db.prepare("SELECT lease FROM control").first("lease")).toBe("scheduled");
-  expect((await request("/app/v1/pair", "POST", p.input)).status).toBe(409);
+  const started = Date.now();
+  const busy = await request("/app/v1/pair", "POST", p.input);
+  expect(busy.status).toBe(409);
+  expect(busy.headers.get("Retry-After")).toBe("5");
+  const retry = await busy.json<{ error: string; retry_at: number }>();
+  expect(retry.error).toBe("pairing_busy");
+  expect(retry.retry_at).toBeGreaterThanOrEqual(started + 5000);
+  expect(retry.retry_at).toBeLessThanOrEqual(Date.now() + 5000);
+  expect(await db.prepare("SELECT lease FROM control").first("lease")).toBe("scheduled");
+  expect(await usage()).toBe(before);
 });
 
 it("returns confirmation only after rules, targets and operation receipt are durable and never calls the push service", async () => {
