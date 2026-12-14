@@ -8,6 +8,26 @@ const DEFAULT_THEME = 'system'
 const THEME_COOKIE_NAME = 'vite-ui-theme'
 const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365 // 1 year
 
+function syncFavicon(resolved: ResolvedTheme) {
+  if (typeof document === 'undefined' || !document.head) return
+  const href = resolved === 'dark' ? '/favicon-dark.png?v=3' : '/favicon-light.png?v=3'
+  const head = document.head
+  const current = head.querySelector<HTMLLinkElement>('link[data-dynamic-favicon="1"]')
+  if (current && current.getAttribute('href') === href) return
+  for (const el of Array.from(
+    head.querySelectorAll('link[rel="icon"], link[rel="alternate icon"], link[rel="shortcut icon"]')
+  )) {
+    if (el !== current) el.remove()
+  }
+  if (current) current.remove()
+  const link = document.createElement('link')
+  link.rel = 'icon'
+  link.type = 'image/png'
+  link.href = href
+  link.setAttribute('data-dynamic-favicon', '1')
+  head.appendChild(link)
+}
+
 type ThemeProviderProps = {
   children: React.ReactNode
   defaultTheme?: Theme
@@ -59,6 +79,7 @@ export function ThemeProvider({
     const applyTheme = (currentResolvedTheme: ResolvedTheme) => {
       root.classList.remove('light', 'dark') // Remove existing theme classes
       root.classList.add(currentResolvedTheme) // Add the new theme class
+      syncFavicon(currentResolvedTheme)
     }
 
     const handleChange = () => {
