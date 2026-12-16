@@ -13,6 +13,7 @@ import {
   RefreshCw,
   SearchIcon,
   Settings2,
+  ShieldAlert,
   Smartphone,
   Sun,
   UserCog,
@@ -42,6 +43,7 @@ const navLinks = [
   { title: '设置 · 通知策略', href: 'settings-notifications', keywords: 'schedule 开关 时段 频率 测试', icon: Bell },
   { title: '设置 · 账号与凭据', href: 'settings-accounts', keywords: 'cookie pat account 验证', icon: UserCog },
   { title: '设置 · 设备配对', href: 'settings-devices', keywords: 'qr pair 设备 二维码 授权', icon: Smartphone },
+  { title: '设置 · 异常告警', href: 'settings-alerts', keywords: 'alert webhook telegram email 告警 凭据 失效 邮件', icon: ShieldAlert },
   { title: '设置 · 网络与诊断', href: 'settings-advanced', keywords: 'proxy quota version 代理 额度 版本 更新', icon: Settings2 },
   { title: '设置 · 外观', href: 'settings-appearance', keywords: 'theme color 主题 配色', icon: Palette },
 ]

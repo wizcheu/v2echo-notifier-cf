@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bell, ChevronRight, FlaskConical, Star } from 'lucide-react'
+import { Bell, ChevronRight, FlaskConical, ShieldAlert, Star } from 'lucide-react'
 import { request, time, useStore } from '@/lib/api'
 import { shortTime } from '@/lib/format'
 import type { NotificationRecord } from '../../shared/contracts'
@@ -29,6 +29,8 @@ export function EventTypeIcon({
   type: NotificationRecord['type']
   className?: string
 }) {
+  if (type === 'assistant_alert')
+    return <ShieldAlert className={className} aria-hidden="true" />
   if (type === 'test')
     return <FlaskConical className={className} aria-hidden="true" />
   if (type === 'watch_update')

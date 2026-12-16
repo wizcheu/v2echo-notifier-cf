@@ -5,6 +5,7 @@ import {
   RefreshCw,
   Send,
   Settings2,
+  ShieldAlert,
   Smartphone,
   UserCog,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ import { CheckSchedule } from './check-schedule'
 import { PairingQR } from './pairing-qr'
 import { WatchPairing } from './watch-pairing'
 import { HttpProxySettings } from './http-proxy-settings'
+import { AlertChannelsSettings } from './alert-channels-settings'
 import { Quota } from './quota'
 import { VersionInfo } from './version-info'
 import { CredentialsSettings } from './credentials-settings'
@@ -61,6 +63,7 @@ type SettingsTab =
   | 'notifications'
   | 'accounts'
   | 'devices'
+  | 'alerts'
   | 'advanced'
   | 'appearance'
 
@@ -72,6 +75,7 @@ const tabs: Array<{
   { value: 'notifications', label: '通知策略', icon: Bell },
   { value: 'accounts', label: '账号与凭据', icon: UserCog },
   { value: 'devices', label: '设备配对', icon: Smartphone },
+  { value: 'alerts', label: '异常告警', icon: ShieldAlert },
   { value: 'advanced', label: '网络与诊断', icon: Settings2 },
   { value: 'appearance', label: '外观', icon: Palette },
 ]
@@ -80,6 +84,7 @@ const settingsTabHashes: Record<SettingsTab, string> = {
   notifications: 'settings-notifications',
   accounts: 'settings-accounts',
   devices: 'settings-devices',
+  alerts: 'settings-alerts',
   advanced: 'settings-advanced',
   appearance: 'settings-appearance',
 }
@@ -599,6 +604,8 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                 </SettingsSection>
               </>
             )}
+
+            {tab === 'alerts' && <AlertChannelsSettings />}
 
             {tab === 'advanced' && (
               <>

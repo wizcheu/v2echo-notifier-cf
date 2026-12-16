@@ -34,6 +34,7 @@ const watchTestLabels: Record<string, string> = {
 }
 
 export function eventLabel(event: NotificationRecord): string {
+  if (event.type === 'assistant_alert') return '凭据失效告警'
   if (event.type === 'watch_update') return '关注更新'
   if (event.type === 'test') {
     const suffix = watchTestLabels[event.kind] ?? kinds[event.kind]
@@ -43,6 +44,7 @@ export function eventLabel(event: NotificationRecord): string {
 }
 
 export function eventSourceLabel(event: NotificationRecord): string {
+  if (event.type === 'assistant_alert') return '凭据告警'
   if (event.type === 'test') return '测试通知'
   if (event.type === 'watch_update') return '关注动态'
   return '个人通知'

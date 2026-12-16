@@ -554,6 +554,7 @@ function RecordsView({ view }: { view: View }) {
                 <SelectItem value="all">全部来源</SelectItem>
                 <SelectItem value="notification">个人通知</SelectItem>
                 <SelectItem value="watch_update">关注提醒</SelectItem>
+                <SelectItem value="assistant_alert">凭据告警</SelectItem>
                 <SelectItem value="test">测试通知</SelectItem>
               </SelectContent>
             </Select>

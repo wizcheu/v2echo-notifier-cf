@@ -8,6 +8,7 @@ import type {
 } from "../../shared/contracts";
 import { clearLegacySession } from "./session";
 import type { HttpProxyStatus } from "../../shared/proxy-types";
+import type { AlertChannelsStatus } from "../../shared/alert-contracts";
 
 clearLegacySession();
 
@@ -26,6 +27,7 @@ export interface Daily {
 export interface State {
   version?: string;
   proxy: HttpProxyStatus;
+  alerts: AlertChannelsStatus;
   api_usage: ApiUsageState;
   notifier: NotifierState;
   now: number;
@@ -55,6 +57,7 @@ interface Store {
   selectedAccountId: number | null;
   data: State | null;
   proxy: HttpProxyStatus | null;
+  alerts: AlertChannelsStatus | null;
   error: string;
   message: string;
   busy: boolean;
@@ -150,6 +153,7 @@ export async function request<T>(
         selectedAccountId: null,
         data: null,
         proxy: null,
+        alerts: null,
         busy: false,
         authPending: false,
         message: "",
@@ -165,6 +169,7 @@ function applySnapshot(data: State) {
   useStore.setState({
     data,
     proxy: data.proxy,
+    alerts: data.alerts,
     accounts: current.accounts.map((account) =>
       account.id === current.selectedAccountId
         ? {
@@ -185,12 +190,12 @@ function applySnapshot(data: State) {
 
 async function refreshSnapshot(requestVersion: number) {
   if (useStore.getState().selectedAccountId === null) {
-    const proxy = await request<HttpProxyStatus>(
-      requestVersion,
-      "/proxy-settings",
-    );
+    const [proxy, alerts] = await Promise.all([
+      request<HttpProxyStatus>(requestVersion, "/proxy-settings"),
+      request<AlertChannelsStatus>(requestVersion, "/alert-channels"),
+    ]);
     if (useStore.getState().requestVersion === requestVersion)
-      useStore.setState({ proxy });
+      useStore.setState({ proxy, alerts });
   } else {
     const data = await request<State>(requestVersion, "/state");
     if (useStore.getState().requestVersion === requestVersion)
@@ -310,6 +315,7 @@ export const useStore = create<Store>()(
       selectedAccountId: null,
       data: null,
       proxy: null,
+      alerts: null,
       error: "",
       message: "",
       busy: false,
@@ -320,6 +326,7 @@ export const useStore = create<Store>()(
           requestVersion,
           data: null,
           proxy: null,
+          alerts: null,
           accounts: [],
           accountsLoaded: false,
           accountsPending: false,
@@ -359,6 +366,7 @@ export const useStore = create<Store>()(
               auth: "anonymous",
               data: null,
               proxy: null,
+              alerts: null,
               accounts: [],
               accountsLoaded: false,
               accountsPending: false,
