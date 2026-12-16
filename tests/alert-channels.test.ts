@@ -103,7 +103,8 @@ describe("external alert channels API & security boundaries", () => {
     expect(JSON.stringify(saved)).not.toMatch(/topsecret|super-secret-header|secret-path/);
 
     const row = await d1.prepare("SELECT payload FROM alert_channels WHERE id=1").first<{ payload: string }>();
-    expect(row?.payload).toMatch(/^1\./);
+    const envelope = JSON.parse(row!.payload) as Record<string, string>;
+    expect(envelope.webhook).toMatch(/^1\./);
     expect(row?.payload).not.toContain("topsecret");
     expect(row?.payload).not.toContain("super-secret-header");
 
@@ -404,5 +405,166 @@ describe("external alert channels API & security boundaries", () => {
     const status = await alertChannelsStatus(db, env);
     expect(status.webhook.configured).toBe(false);
     expect(status.telegram.configured).toBe(true);
+  });
+
+  it("preserves other channels' ciphertexts on remove without NOTIFIER_KEY and allows per-channel recovery after key rotation", async () => {
+    const db = new Database(d1);
+    const env = makeEnv();
+    await updateAlertChannel(db, env, {
+      channel: "webhook",
+      enabled: true,
+      url: "https://hooks.example.com/keep-check",
+      header_value: "Bearer secret-webhook",
+    });
+    await updateAlertChannel(db, env, {
+      channel: "telegram",
+      enabled: true,
+      bot_token: "123456789:AABBCCDDEEFFGGHHIIJJKKLLMMNNOOPP",
+      chat_id: "987654321",
+    });
+
+    // Critical 1: removing webhook while NOTIFIER_KEY is missing must NOT destroy telegram ciphertext
+    const noKeyEnv = makeEnv({ NOTIFIER_KEY: "" });
+    await updateAlertChannel(db, noKeyEnv, { channel: "webhook", remove: true });
+    const restored = await alertChannelsStatus(db, env);
+    expect(restored.webhook.configured).toBe(false);
+    expect(restored.telegram).toMatchObject({
+      configured: true,
+      enabled: true,
+      has_bot_token: true,
+      chat_id: "987654321",
+    });
+
+    // Re-add webhook, then rotate NOTIFIER_KEY: replacing or removing one channel must not deadlock with 409
+    await updateAlertChannel(db, env, {
+      channel: "webhook",
+      enabled: true,
+      url: "https://hooks.example.com/old",
+    });
+    const rotatedEnv = makeEnv({ NOTIFIER_KEY: "cd".repeat(32) });
+    const replaced = await updateAlertChannel(db, rotatedEnv, {
+      channel: "webhook",
+      enabled: true,
+      url: "https://hooks.example.com/new",
+    });
+    expect(replaced.webhook).toMatchObject({ configured: true, enabled: true, summary: "hooks.example.com" });
+    const removedOther = await updateAlertChannel(db, rotatedEnv, {
+      channel: "telegram",
+      remove: true,
+    });
+    expect(removedOther.telegram.configured).toBe(false);
+    expect(removedOther.webhook.configured).toBe(true);
+  });
+
+  it("rejects non-ASCII secrets with HTTP 400 and isolates sendAlertMessage errors without throwing", async () => {
+    const db = new Database(d1);
+    const env = makeEnv();
+    await expect(
+      updateAlertChannel(db, env, {
+        channel: "email",
+        enabled: true,
+        provider: "mailgun",
+        api_key: "key-中文密钥",
+        from: "alert@example.com",
+        to: "me@example.com",
+        domain: "mg.example.com",
+        region: "us",
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      updateAlertChannel(db, env, {
+        channel: "webhook",
+        enabled: true,
+        url: "https://hooks.example.com/non-ascii",
+        header_value: "Bearer 令牌—123",
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    // Even if a legacy/corrupt non-ASCII Mailgun key or broken outbound proxy is encountered at send time,
+    // sendAlertMessage returns a structured non-retryable failure instead of throwing.
+    const msg = {
+      accountId: 7,
+      username: "tester",
+      reason: "Cookie 已失效",
+      occurredAt: Date.UTC(2026, 11, 16, 4, 0, 0),
+      isTest: false,
+    };
+    const badMailgun = await sendAlertMessage(
+      "email",
+      {
+        provider: "mailgun",
+        api_key: "key-中文",
+        from: "alert@example.com",
+        to: "me@example.com",
+        domain: "mg.example.com",
+        region: "us",
+        use_proxy: false,
+      },
+      msg,
+      env,
+    );
+    expect(badMailgun).toMatchObject({ ok: false, retryable: false, http_status: null });
+
+    const brokenProxyEnv = makeEnv({
+      outbound: {
+        isProxied: async () => {
+          throw new Error("corrupt proxy ciphertext");
+        },
+        fetch: async () => new Response("nope", { status: 500 }),
+      },
+    });
+    const proxyFailure = await sendAlertMessage(
+      "webhook",
+      {
+        url: "https://hooks.example.com/ok",
+        header_name: "Authorization",
+        header_value: "",
+        use_proxy: true,
+      },
+      msg,
+      brokenProxyEnv,
+    );
+    expect(proxyFailure).toMatchObject({ ok: false, retryable: false, http_status: null });
+  });
+
+  it.each([
+    "https://0177.0.0.1../hook",
+    "https://0x7f.0.0.1../hook",
+    "https://2130706433/hook",
+    "https://127.1/hook",
+    "https://[2001:0::1]/hook",
+    "https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/hook",
+    "https://[2001:2::1]/hook",
+    "https://[2001:10::1]/hook",
+    "https://[2001:20::1]/hook",
+  ])("rejects SSRF edge-case host %s", async (badUrl) => {
+    const db = new Database(d1);
+    const env = makeEnv();
+    await expect(
+      updateAlertChannel(db, env, { channel: "webhook", enabled: true, url: badUrl }),
+    ).rejects.toBeInstanceOf(AlertChannelError);
+  });
+
+  it("enforces admin auth, same-origin, and allowed HTTP methods on alert-channel routes", async () => {
+    const unauth = await mf.dispatchFetch("http://local/api/alert-channels");
+    expect(unauth.status).toBe(401);
+
+    const badOrigin = await mf.dispatchFetch("http://local/api/alert-channels", {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${admin}`,
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify({ channel: "webhook", enabled: false }),
+    });
+    expect(badOrigin.status).toBe(403);
+
+    const badMethod = await api("/alert-channels", "DELETE");
+    expect(badMethod.status).toBe(405);
+
+    const badTestMethod = await api("/alert-channels/test", "GET");
+    expect(badTestMethod.status).toBe(405);
   });
 });

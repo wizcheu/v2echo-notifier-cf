@@ -73,7 +73,7 @@ export async function verifyIdentity(c: Context) {
   await c.save([
     c.sql(`DELETE FROM notification_candidates WHERE notifier_id=?`, c.id),
     c.sql(
-      `UPDATE notifier SET account_id=?,username=?,avatar_url=COALESCE(NULLIF(?,''),avatar_url),credential_scope=?,verified_at=?,unread=?,observed_at=?,scan_stage='idle',scan_id='',scan_collected=0,next_scan=0,scan_until=0,scan_failures=0,scan_error='',blocked=CASE WHEN blocked='credentials' THEN '' ELSE blocked END WHERE id=?`,
+      `UPDATE notifier SET account_id=?,username=?,avatar_url=COALESCE(NULLIF(?,''),avatar_url),credential_scope=?,verified_at=?,unread=?,observed_at=?,scan_stage='idle',scan_id='',scan_collected=0,next_scan=0,scan_until=0,scan_failures=0,scan_error='',blocked=CASE WHEN blocked='credentials' THEN '' ELSE blocked END,credential_alert_active=0 WHERE id=?`,
       member.id,
       member.username,
       avatar,
@@ -163,7 +163,7 @@ export async function savePairing(
     ),
     c.sql(`DELETE FROM notification_candidates WHERE notifier_id=?`, c.id),
     c.sql(
-      `UPDATE notifier SET binding_id=?,sender_enc=?,paired_at=?,blocked='',pair_enc='',pair_expires=0,scan_stage='idle',scan_id='',scan_collected=0,next_scan=?,scan_until=0,scan_error='',relay_error='',relay_failures=0 WHERE id=?`,
+      `UPDATE notifier SET binding_id=?,sender_enc=?,paired_at=?,blocked='',credential_alert_active=CASE WHEN blocked='credentials' THEN 0 ELSE credential_alert_active END,pair_enc='',pair_expires=0,scan_stage='idle',scan_id='',scan_collected=0,next_scan=?,scan_until=0,scan_error='',relay_error='',relay_failures=0 WHERE id=?`,
       result.binding_id,
       await seal(c.env, `sender:${result.binding_id}`, pending.sender),
       c.now,

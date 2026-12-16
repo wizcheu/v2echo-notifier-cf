@@ -171,10 +171,12 @@ function ChannelCardShell({
                 <StatusBadge tone="neutral">经代理</StatusBadge>
               )}
             </div>
-            <p className="truncate font-mono text-xs text-muted-foreground">
-              {summary || '未配置'}
-            </p>
-            <LastDispatchLine dispatch={lastDispatch} />
+            {summary && (
+              <p className="truncate font-mono text-xs text-muted-foreground">
+                {summary}
+              </p>
+            )}
+            {configured && <LastDispatchLine dispatch={lastDispatch} />}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -194,7 +196,7 @@ function ChannelCardShell({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={busyOrTesting}
+                disabled={disabled}
                 onClick={onToggleEnabled}
               >
                 {enabled ? '停用' : '启用'}
@@ -218,7 +220,7 @@ function ChannelCardShell({
               variant="ghost"
               className="size-8 text-muted-foreground hover:text-destructive"
               aria-label={`清除${title}配置`}
-              disabled={busyOrTesting}
+              disabled={disabled}
               onClick={onOpenClear}
             >
               <Trash2 className="size-4" aria-hidden="true" />
@@ -768,7 +770,8 @@ function TelegramChannelCard({
               const next = event.target.value.slice(0, 2048)
               const nextNorm =
                 next.trim().replace(/\/+$/, '') || DEFAULT_TELEGRAM_API_BASE
-              if (nextNorm !== savedBase) setBotToken('')
+              if (status.has_bot_token && !apiBaseChanged && nextNorm !== savedBase)
+                setBotToken('')
               setApiBase(next)
               setTestResult(null)
             }}
@@ -1017,7 +1020,7 @@ function EmailChannelCard({
               spellCheck={false}
               placeholder="V2Echo <alerts@example.com>"
               onChange={(event) => {
-                setFrom(event.target.value.slice(0, 320))
+                setFrom(event.target.value.slice(0, 256))
                 setTestResult(null)
               }}
               disabled={disabled}
@@ -1067,7 +1070,8 @@ function EmailChannelCard({
                 disabled={disabled}
                 onValueChange={(value) => {
                   const next = value as MailgunRegion
-                  if (next !== region) setApiKey('')
+                  if (status.has_api_key && region === status.region && next !== region)
+                    setApiKey('')
                   setRegion(next)
                   setTestResult(null)
                 }}

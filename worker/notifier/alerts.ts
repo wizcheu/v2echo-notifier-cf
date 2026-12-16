@@ -1,7 +1,8 @@
 import type { AlertChannelKind } from "../../shared/alert-contracts";
 import {
   ALERT_CHANNELS,
-  loadAlertConfigs,
+  loadAlertChannelConfig,
+  readAlertChannelsRow,
   sendAlertMessage,
   type EmailChannelConfig,
   type TelegramChannelConfig,
@@ -49,7 +50,12 @@ export async function credentialsBlockedAlertWrites(
   state: Notifier,
   reason: string,
 ): Promise<D1PreparedStatement[]> {
-  if (state.account_id <= 0 || state.blocked === "credentials") return [];
+  if (
+    state.account_id <= 0 ||
+    state.blocked === "credentials" ||
+    state.credential_alert_active
+  )
+    return [];
   const nextSeq = (state.credential_alert_seq ?? 0) + 1;
   const safeReason = reason.trim().slice(0, 300) || "V2EX Cookie 或 PAT 已失效";
   const expiresAt = c.now + ALERT_TTL_MS;
@@ -57,6 +63,7 @@ export async function credentialsBlockedAlertWrites(
 
   if (
     state.enabled &&
+    state.blocked !== "pairing" &&
     state.binding_id &&
     state.sender_enc &&
     storageReady(c.env)
@@ -130,7 +137,7 @@ export async function markCredentialsBlocked(
   await c.save([
     ...extraWrites,
     c.sql(
-      "UPDATE notifier SET blocked='credentials',credential_alert_seq=CASE WHEN blocked<>'credentials' AND account_id>0 THEN ? ELSE credential_alert_seq END WHERE id=?",
+      "UPDATE notifier SET blocked=CASE WHEN blocked='pairing' THEN 'pairing' ELSE 'credentials' END,credential_alert_seq=CASE WHEN blocked<>'credentials' AND credential_alert_active=0 AND account_id>0 THEN ? ELSE credential_alert_seq END,credential_alert_active=CASE WHEN account_id>0 THEN 1 ELSE credential_alert_active END WHERE id=?",
       nextSeq,
       c.id,
     ),
@@ -153,7 +160,7 @@ export function cancelPendingCredentialAlertWrites(
   if (accountID > 0) {
     writes.push(
       c.sql(
-        "UPDATE notification_outbox SET status='cancelled',detail='凭据已恢复，取消尚未发送的失效告警',content_enc='',wire=NULL,updated_at=? WHERE account_id=? AND type='assistant_alert' AND status='pending' AND attempts=0",
+        "UPDATE notification_outbox SET status='cancelled',detail='凭据已恢复，取消尚未发送的失效告警',content_enc='',wire=NULL,updated_at=? WHERE account_id=? AND type='assistant_alert' AND status='pending'",
         c.now,
         accountID,
       ),
@@ -199,105 +206,121 @@ export async function dispatchPendingAlerts(c: Context) {
     );
     if (!due.length) return;
 
-    let row: Awaited<ReturnType<typeof loadAlertConfigs>>["row"];
-    let configs: Awaited<ReturnType<typeof loadAlertConfigs>>["configs"];
-    try {
-      ({ row, configs } = await loadAlertConfigs(c.db, c.env));
-    } catch {
-      await c.save(
-        due.map((item) =>
-          c.sql(
+    const row = await readAlertChannelsRow(c.db);
+
+    for (const item of due) {
+      try {
+        const enabled = row[`${item.channel}_enabled` as const] === 1;
+        if (!enabled) {
+          await c.update(
+            "UPDATE alert_dispatches SET status='cancelled',updated_at=?,last_error='告警渠道已停用或清除' WHERE id=? AND status='pending'",
+            c.now,
+            item.id,
+          );
+          continue;
+        }
+
+        let cfg:
+          | WebhookChannelConfig
+          | TelegramChannelConfig
+          | EmailChannelConfig
+          | undefined;
+        try {
+          cfg = await loadAlertChannelConfig(row, item.channel, c.env);
+        } catch {
+          await c.update(
             "UPDATE alert_dispatches SET status='failed',attempts=attempts+1,updated_at=?,last_error='告警配置无法解密，请恢复原 NOTIFIER_KEY 或重新保存渠道配置',http_status=NULL WHERE id=? AND status='pending'",
             c.now,
             item.id,
-          ),
-        ),
-      );
-      return;
-    }
+          );
+          continue;
+        }
+        if (!cfg) {
+          await c.update(
+            "UPDATE alert_dispatches SET status='cancelled',updated_at=?,last_error='告警渠道已停用或清除' WHERE id=? AND status='pending'",
+            c.now,
+            item.id,
+          );
+          continue;
+        }
 
-    for (const item of due) {
-      const enabled = row[`${item.channel}_enabled` as const] === 1;
-      const cfg = configs[item.channel];
-      if (!enabled || !cfg) {
-        await c.update(
-          "UPDATE alert_dispatches SET status='cancelled',updated_at=?,last_error='告警渠道已停用或清除' WHERE id=? AND status='pending'",
-          c.now,
-          item.id,
-        );
-        continue;
-      }
-
-      const useProxy = row[`${item.channel}_use_proxy` as const] === 1;
-      const payload = {
-        accountId: item.account_id,
-        username: item.username,
-        reason: item.reason,
-        occurredAt: item.created_at,
-        isTest: false,
-      };
-      const outcome =
-        item.channel === "webhook"
-          ? await sendAlertMessage(
-              "webhook",
-              { ...(cfg as WebhookChannelConfig), use_proxy: useProxy },
-              payload,
-              c.env,
-            )
-          : item.channel === "telegram"
+        const useProxy = row[`${item.channel}_use_proxy` as const] === 1;
+        const payload = {
+          accountId: item.account_id,
+          username: item.username,
+          reason: item.reason,
+          occurredAt: item.created_at,
+          isTest: false,
+        };
+        const outcome =
+          item.channel === "webhook"
             ? await sendAlertMessage(
-                "telegram",
-                { ...(cfg as TelegramChannelConfig), use_proxy: useProxy },
+                "webhook",
+                { ...(cfg as WebhookChannelConfig), use_proxy: useProxy },
                 payload,
                 c.env,
               )
-            : await sendAlertMessage(
-                "email",
-                { ...(cfg as EmailChannelConfig), use_proxy: useProxy },
-                payload,
-                c.env,
-              );
+            : item.channel === "telegram"
+              ? await sendAlertMessage(
+                  "telegram",
+                  { ...(cfg as TelegramChannelConfig), use_proxy: useProxy },
+                  payload,
+                  c.env,
+                )
+              : await sendAlertMessage(
+                  "email",
+                  { ...(cfg as EmailChannelConfig), use_proxy: useProxy },
+                  payload,
+                  c.env,
+                );
 
-      const nextAttempts = item.attempts + 1;
-      if (outcome.ok) {
-        await c.update(
-          "UPDATE alert_dispatches SET status='sent',attempts=?,updated_at=?,last_error='',http_status=? WHERE id=? AND status='pending'",
-          nextAttempts,
-          c.now,
-          outcome.http_status,
-          item.id,
-        );
-      } else if (outcome.retryable && nextAttempts < MAX_ATTEMPTS) {
-        const delay =
-          RETRY_DELAYS_MS[Math.min(item.attempts, RETRY_DELAYS_MS.length - 1)]!;
-        const nextAt = c.now + delay;
-        if (nextAt >= item.expires_at) {
+        const nextAttempts = item.attempts + 1;
+        if (outcome.ok) {
           await c.update(
-            "UPDATE alert_dispatches SET status='expired',attempts=?,updated_at=?,last_error=?,http_status=? WHERE id=? AND status='pending'",
+            "UPDATE alert_dispatches SET status='sent',attempts=?,updated_at=?,last_error='',http_status=? WHERE id=? AND status='pending'",
             nextAttempts,
             c.now,
-            outcome.message,
             outcome.http_status,
             item.id,
           );
+        } else if (outcome.retryable && nextAttempts < MAX_ATTEMPTS) {
+          const delay =
+            RETRY_DELAYS_MS[Math.min(item.attempts, RETRY_DELAYS_MS.length - 1)]!;
+          const nextAt = c.now + delay;
+          if (nextAt >= item.expires_at) {
+            await c.update(
+              "UPDATE alert_dispatches SET status='expired',attempts=?,updated_at=?,last_error=?,http_status=? WHERE id=? AND status='pending'",
+              nextAttempts,
+              c.now,
+              outcome.message,
+              outcome.http_status,
+              item.id,
+            );
+          } else {
+            await c.update(
+              "UPDATE alert_dispatches SET attempts=?,next_at=?,updated_at=?,last_error=?,http_status=? WHERE id=? AND status='pending'",
+              nextAttempts,
+              nextAt,
+              c.now,
+              outcome.message,
+              outcome.http_status,
+              item.id,
+            );
+          }
         } else {
           await c.update(
-            "UPDATE alert_dispatches SET attempts=?,next_at=?,updated_at=?,last_error=?,http_status=? WHERE id=? AND status='pending'",
+            "UPDATE alert_dispatches SET status='failed',attempts=?,updated_at=?,last_error=?,http_status=? WHERE id=? AND status='pending'",
             nextAttempts,
-            nextAt,
             c.now,
             outcome.message,
             outcome.http_status,
             item.id,
           );
         }
-      } else {
+      } catch {
         await c.update(
-          "UPDATE alert_dispatches SET status='failed',attempts=?,updated_at=?,last_error=?,http_status=? WHERE id=? AND status='pending'",
-          nextAttempts,
+          "UPDATE alert_dispatches SET status='failed',attempts=attempts+1,updated_at=?,last_error='告警发送遇到内部异常，请检查渠道配置',http_status=NULL WHERE id=? AND status='pending'",
           c.now,
-          outcome.message,
-          outcome.http_status,
           item.id,
         );
       }

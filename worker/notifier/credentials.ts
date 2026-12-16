@@ -96,7 +96,7 @@ export async function updateCredentials(c: Context, data: Record<string, unknown
     ),
     c.sql("DELETE FROM notification_candidates WHERE notifier_id=?", c.id),
     c.sql(
-      `UPDATE notifier SET account_id=?,username=?,avatar_url=COALESCE(NULLIF(?,''),avatar_url),credential_scope=?,verified_at=?,unread=?,observed_at=?,scan_stage='idle',scan_id='',scan_page=1,scan_collected=0,scan_head='[]',scan_min=0,next_scan=0,last_scan=0,blocked=CASE WHEN blocked='credentials' THEN '' ELSE blocked END WHERE id=?`,
+      `UPDATE notifier SET account_id=?,username=?,avatar_url=COALESCE(NULLIF(?,''),avatar_url),credential_scope=?,verified_at=?,unread=?,observed_at=?,scan_stage='idle',scan_id='',scan_page=1,scan_collected=0,scan_head='[]',scan_min=0,next_scan=0,last_scan=0,blocked=CASE WHEN blocked='credentials' THEN '' ELSE blocked END,credential_alert_active=0 WHERE id=?`,
       member.id,
       member.username,
       avatar,

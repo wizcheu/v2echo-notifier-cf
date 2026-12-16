@@ -1,4 +1,5 @@
 ALTER TABLE notifier ADD COLUMN credential_alert_seq INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE notifier ADD COLUMN credential_alert_active INTEGER NOT NULL DEFAULT 0 CHECK(credential_alert_active IN (0,1));
 
 CREATE TABLE alert_channels (
   id INTEGER PRIMARY KEY CHECK(id=1),

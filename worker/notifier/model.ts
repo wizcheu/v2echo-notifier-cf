@@ -67,6 +67,7 @@ export interface Notifier extends CheckPolicy {
   history_error: string;
   check_errors_acked_at: number;
   credential_alert_seq: number;
+  credential_alert_active: number;
 }
 export interface Candidate {
   notification_id: number;

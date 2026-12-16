@@ -55,9 +55,11 @@ async function seedPairedAccount(now: number, enabled = 1) {
     .map((x) => x.toString(16).padStart(2, "0"))
     .join("");
   await d1.batch([
+    d1.prepare("INSERT OR IGNORE INTO notifier(id) VALUES(1)"),
+    d1.prepare("INSERT OR IGNORE INTO watch_control(id) VALUES(1)"),
     d1
       .prepare(
-        `UPDATE notifier SET enabled=?,account_id=7,username='tester',credential_scope=?,verified_at=?,verify_until=0,binding_id=?,sender_enc=?,paired_at=?,blocked='',scan_stage='idle',scan_error='',scan_failures=0,scan_until=0,next_scan=0,relay_until=0,relay_failures=0,relay_error='',next_dispatch=0,credential_alert_seq=0,check_start_hour=8,check_end_hour=24 WHERE id=1`,
+        `UPDATE notifier SET enabled=?,account_id=7,username='tester',credential_scope=?,verified_at=?,verify_until=0,binding_id=?,sender_enc=?,paired_at=?,blocked='',scan_stage='idle',scan_error='',scan_failures=0,scan_until=0,next_scan=0,relay_until=0,relay_failures=0,relay_error='',next_dispatch=0,credential_alert_seq=0,credential_alert_active=0,check_start_hour=8,check_end_hour=24 WHERE id=1`,
       )
       .bind(enabled, scope, now - 1000, binding, senderEnc, now - 10000),
     d1
@@ -427,5 +429,109 @@ describe("credential expiration alerts state machine & delivery", () => {
       .prepare("SELECT COUNT(*) AS n FROM alert_dispatches")
       .first<{ n: number }>();
     expect(remaining?.n).toBe(0);
+  });
+
+  it("cancels retried pending APNs alerts on recovery, prevents pairing/credentials oscillation spam, and isolates single-channel dispatch corruption", async () => {
+    const now = Date.UTC(2026, 11, 16, 4, 0, 0);
+    await seedPairedAccount(now, 1);
+
+    await api("/alert-channels", "PUT", {
+      channel: "webhook",
+      enabled: true,
+      url: "https://hooks.example.com/healthy",
+    });
+    await api("/alert-channels", "PUT", {
+      channel: "telegram",
+      enabled: true,
+      bot_token: "123456789:AABBCCDDEEFFGGHHIIJJKKLLMMNNOOPP",
+      chat_id: "987654321",
+    });
+
+    // Enter credentials block; simulate 1 failed APNs sync attempt (attempts = 1, still pending)
+    await call("/action", {
+      action: "verify",
+      now,
+      accountID: 1,
+      responses: [{ body: profileBody }, { status: 302, headers: { location: "/signin" }, body: "" }],
+    });
+    await d1
+      .prepare("UPDATE notification_outbox SET attempts=1,next_at=? WHERE type='assistant_alert'")
+      .bind(now + 60_000)
+      .run();
+
+    // Corrupt only webhook ciphertext inside payload while keeping telegram intact;
+    // dispatchPendingAlerts must mark webhook failed and STILL deliver telegram in the same tick.
+    const raw = await d1.prepare("SELECT payload FROM alert_channels WHERE id=1").first<{ payload: string }>();
+    const parsedPayload = JSON.parse(raw!.payload) as Record<string, string>;
+    parsedPayload.webhook = "1.corrupt.ciphertext";
+    await d1
+      .prepare("UPDATE alert_channels SET payload=? WHERE id=1")
+      .bind(JSON.stringify(parsedPayload))
+      .run();
+
+    externalResponses = [{ status: 200, body: { ok: true, result: { message_id: 7 } } }];
+    await call("/round", {
+      now: now + 5_000,
+      accountID: 1,
+      responses: [],
+    });
+    const dispatches = (
+      await d1
+        .prepare("SELECT channel,status FROM alert_dispatches ORDER BY channel")
+        .all<{ channel: string; status: string }>()
+    ).results;
+    expect(dispatches).toEqual([
+      { channel: "telegram", status: "sent" },
+      { channel: "webhook", status: "failed" },
+    ]);
+
+    // Important 3: If pairing breaks (blocked='pairing') while credentials are STILL unrecovered,
+    // a subsequent verify failure must NOT enqueue another APNs alert onto the revoked pairing
+    // and must NOT spam another external alert.
+    await d1.prepare("UPDATE notifier SET blocked='pairing' WHERE id=1").run();
+    await call("/action", {
+      action: "verify",
+      now: now + 70_000,
+      accountID: 1,
+      responses: [{ body: profileBody }, { status: 302, headers: { location: "/signin" }, body: "" }],
+    });
+    expect(
+      (await d1.prepare("SELECT COUNT(*) AS n FROM notification_outbox WHERE type='assistant_alert'").first<{ n: number }>())?.n,
+    ).toBe(1);
+    expect(
+      (await d1.prepare("SELECT COUNT(*) AS n FROM alert_dispatches").first<{ n: number }>())?.n,
+    ).toBe(2);
+
+    // Important 2: Credential recovery must cancel pending APNs alert EVEN when attempts > 0
+    const recovered = await call("/action", {
+      action: "verify",
+      now: now + 140_000,
+      accountID: 1,
+      responses: [{ body: profileBody }, { body: homeHtml(0) }],
+    });
+    expect(recovered.error).toBeUndefined();
+    expect(
+      (await d1.prepare("SELECT status FROM notification_outbox WHERE type='assistant_alert'").first<{ status: string }>())?.status,
+    ).toBe("cancelled");
+
+    // When an account is ALREADY blocked='pairing' before credentials fail,
+    // a credential failure fires external alerts once without queueing an APNs alert onto the revoked pairing.
+    await d1.exec("DELETE FROM notification_outbox; DELETE FROM alert_dispatches;");
+    await d1.prepare("UPDATE notifier SET blocked='pairing',credential_alert_active=0 WHERE id=1").run();
+    await call("/action", {
+      action: "verify",
+      now: now + 220_000,
+      accountID: 1,
+      responses: [{ body: profileBody }, { status: 302, headers: { location: "/signin" }, body: "" }],
+    });
+    expect(
+      (await d1.prepare("SELECT blocked,credential_alert_active FROM notifier WHERE id=1").first()),
+    ).toEqual({ blocked: "pairing", credential_alert_active: 1 });
+    expect(
+      (await d1.prepare("SELECT COUNT(*) AS n FROM notification_outbox WHERE type='assistant_alert'").first<{ n: number }>())?.n,
+    ).toBe(0);
+    expect(
+      (await d1.prepare("SELECT COUNT(*) AS n FROM alert_dispatches").first<{ n: number }>())?.n,
+    ).toBe(2);
   });
 });

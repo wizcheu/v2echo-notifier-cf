@@ -178,7 +178,9 @@ function parseIPv6Groups(raw: string): number[] | null {
 }
 
 function isAllowedPublicHost(hostname: string): boolean {
-  const bare = hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
+  const unwrapped = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!unwrapped || unwrapped.includes("..")) return false;
+  const bare = unwrapped.endsWith(".") ? unwrapped.slice(0, -1) : unwrapped;
   if (!bare) return false;
   if (
     bare === "localhost" ||
@@ -204,14 +206,25 @@ function isAllowedPublicHost(hostname: string): boolean {
     if (!groups) return false;
     const g0 = groups[0]!;
     const g1 = groups[1]!;
-    // Only allow global unicast 2000::/3, excluding 2001:db8::/32 (docs) and 2002::/16 (6to4).
+    const g2 = groups[2]!;
+    // Only allow global unicast 2000::/3, excluding special-purpose prefixes:
+    // 2001:0::/32 (Teredo), 2001:2::/48 (benchmarking), 2001:10::/28 & 2001:20::/28 (ORCHID/v2),
+    // 2001:db8::/32 (docs), and 2002::/16 (6to4).
     if ((g0 & 0xe000) !== 0x2000) return false;
-    if (g0 === 0x2001 && g1 === 0x0db8) return false;
+    if (
+      g0 === 0x2001 &&
+      (g1 === 0x0000 ||
+        (g1 === 0x0002 && g2 === 0x0000) ||
+        (g1 & 0xfff0) === 0x0010 ||
+        (g1 & 0xfff0) === 0x0020 ||
+        g1 === 0x0db8)
+    )
+      return false;
     if (g0 === 0x2002) return false;
     return true;
   }
 
-  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(
+  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(
     bare,
   );
 }
@@ -314,24 +327,89 @@ function parseHeaderName(raw: unknown): string {
   return value;
 }
 
-function parseSecretText(raw: unknown, label: string, maxLen: number): string {
+function parseSecretText(
+  raw: unknown,
+  label: string,
+  maxLen: number,
+  allowSpaces = false,
+): string {
   if (typeof raw !== "string") throw new AlertChannelError(`${label}格式无效`);
   const value = raw.trim();
-  if (value.length > maxLen || /[\r\n\x00-\x1f\x7f]/.test(value))
-    throw new AlertChannelError(`${label}格式无效或超出长度限制`);
+  if (value.length > maxLen)
+    throw new AlertChannelError(`${label}超出长度限制`);
+  const pattern = allowSpaces ? /^[\x20-\x7e]*$/ : /^[\x21-\x7e]*$/;
+  if (!pattern.test(value))
+    throw new AlertChannelError(`${label}仅支持可见 ASCII 字符`);
   return value;
 }
 
-async function decryptConfigs(
+type CipherEnvelope = Partial<Record<AlertChannelKind, string>>;
+
+function parseEnvelope(payload: string): { envelope: CipherEnvelope; legacy: boolean } {
+  if (!payload) return { envelope: {}, legacy: false };
+  if (payload.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(payload) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+        throw new Error("invalid");
+      const envelope: CipherEnvelope = {};
+      for (const ch of ALERT_CHANNELS) {
+        if (typeof parsed[ch] === "string" && parsed[ch]) {
+          envelope[ch] = parsed[ch] as string;
+        }
+      }
+      return { envelope, legacy: false };
+    } catch {
+      throw new AlertChannelError(
+        "告警配置密文结构已损坏，请重新保存渠道配置",
+        409,
+      );
+    }
+  }
+  return { envelope: {}, legacy: true };
+}
+
+function serializeEnvelope(envelope: CipherEnvelope): string {
+  const clean: CipherEnvelope = {};
+  for (const ch of ALERT_CHANNELS) {
+    if (envelope[ch]) clean[ch] = envelope[ch];
+  }
+  return Object.keys(clean).length ? JSON.stringify(clean) : "";
+}
+
+async function decryptSingleChannel<K extends AlertChannelKind>(
   row: StoredRow,
+  channel: K,
   env: Env,
-): Promise<StoredAlertConfigs> {
-  if (!row.payload) return {};
+): Promise<StoredAlertConfigs[K] | undefined> {
+  if (!row.payload) return undefined;
+  const { envelope, legacy } = parseEnvelope(row.payload);
+  if (!legacy) {
+    const sealed = envelope[channel];
+    if (!sealed) return undefined;
+    try {
+      const parsed = await open<StoredAlertConfigs[K]>(
+        env,
+        `${PURPOSE}:${channel}`,
+        sealed,
+        16384,
+      );
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+        throw new Error("corrupt");
+      return parsed;
+    } catch {
+      throw new AlertChannelError(
+        "告警配置无法解密，请恢复原 NOTIFIER_KEY 或重新保存该渠道配置",
+        409,
+      );
+    }
+  }
+  // Legacy single-blob fallback
   try {
     const parsed = await open<StoredAlertConfigs>(env, PURPOSE, row.payload, 32768);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
       throw new Error("corrupt");
-    return parsed;
+    return parsed[channel];
   } catch {
     throw new AlertChannelError(
       "告警配置无法解密，请恢复原 NOTIFIER_KEY 或重新保存渠道配置",
@@ -340,12 +418,28 @@ async function decryptConfigs(
   }
 }
 
+export async function readAlertChannelsRow(db: Database): Promise<StoredRow> {
+  return readRow(db);
+}
+
+export async function loadAlertChannelConfig<K extends AlertChannelKind>(
+  row: StoredRow,
+  channel: K,
+  env: Env,
+): Promise<StoredAlertConfigs[K] | undefined> {
+  return decryptSingleChannel(row, channel, env);
+}
+
 export async function loadAlertConfigs(
   db: Database,
   env: Env,
 ): Promise<{ row: StoredRow; configs: StoredAlertConfigs }> {
   const row = await readRow(db);
-  const configs = await decryptConfigs(row, env);
+  const configs: StoredAlertConfigs = {};
+  for (const ch of ALERT_CHANNELS) {
+    const cfg = await decryptSingleChannel(row, ch, env);
+    if (cfg) (configs as Record<string, unknown>)[ch] = cfg;
+  }
   return { row, configs };
 }
 
@@ -401,7 +495,7 @@ function resolveWebhook(
   const clearHeader = input.clear_header_value === true;
   const rawHeaderValue =
     input.header_value !== undefined
-      ? parseSecretText(input.header_value, "Webhook 认证头值", 1024)
+      ? parseSecretText(input.header_value, "Webhook 认证头值", 1024, true)
       : "";
   if (clearHeader && rawHeaderValue)
     throw new AlertChannelError("清除认证头时不能同时填写新的认证头值");
@@ -630,12 +724,15 @@ export async function alertChannelsStatus(
   env: Env,
 ): Promise<AlertChannelsStatus> {
   const [row, dispatches] = await Promise.all([readRow(db), latestDispatches(db)]);
-  let configs: StoredAlertConfigs = {};
+  const configs: StoredAlertConfigs = {};
   if (row.payload && storageReady(env)) {
-    try {
-      configs = await decryptConfigs(row, env);
-    } catch {
-      configs = {};
+    for (const ch of ALERT_CHANNELS) {
+      try {
+        const cfg = await decryptSingleChannel(row, ch, env);
+        if (cfg) (configs as Record<string, unknown>)[ch] = cfg;
+      } catch {
+        // Isolate a single undecryptable channel so healthy channels remain visible.
+      }
     }
   }
   return {
@@ -698,31 +795,55 @@ export async function updateAlertChannel(
   if (data.remove === true) {
     if (data.enabled === true)
       throw new AlertChannelError("清除渠道配置时需要同时停用");
-    let configs: StoredAlertConfigs = {};
-    if (row.payload && storageReady(env)) {
-      try {
-        configs = await decryptConfigs(row, env);
-      } catch {
-        // Clearing a damaged single channel when all others are empty repairs storage cleanly.
-        const othersExist = ALERT_CHANNELS.some(
-          (k) => k !== channel && Boolean(row[`${k}_summary` as const]),
-        );
+    const othersExist = ALERT_CHANNELS.some(
+      (k) => k !== channel && Boolean(row[`${k}_summary` as const]),
+    );
+    let nextPayload = "";
+    if (row.payload) {
+      const { envelope, legacy } = parseEnvelope(row.payload);
+      if (!legacy) {
+        delete envelope[channel];
+        nextPayload = serializeEnvelope(envelope);
+      } else if (!storageReady(env)) {
         if (othersExist)
-          throw new AlertChannelError(
-            "告警配置无法解密，请恢复原 NOTIFIER_KEY 后再操作",
-            409,
+          throw new AlertChannelError("请先配置有效的 NOTIFIER_KEY 加密密钥", 503);
+      } else {
+        try {
+          const legacyConfigs = await open<StoredAlertConfigs>(
+            env,
+            PURPOSE,
+            row.payload,
+            32768,
           );
+          const migrated: CipherEnvelope = {};
+          for (const k of ALERT_CHANNELS) {
+            if (k !== channel && legacyConfigs?.[k]) {
+              migrated[k] = await seal(env, `${PURPOSE}:${k}`, legacyConfigs[k]);
+            }
+          }
+          nextPayload = serializeEnvelope(migrated);
+        } catch {
+          if (othersExist)
+            throw new AlertChannelError(
+              "告警配置无法解密，请恢复原 NOTIFIER_KEY 后再操作",
+              409,
+            );
+        }
       }
     }
-    delete configs[channel];
-    const hasRemaining = Boolean(
-      configs.webhook || configs.telegram || configs.email,
-    );
-    const nextPayload = hasRemaining ? await seal(env, PURPOSE, configs) : "";
-    await db.run(
-      `UPDATE alert_channels SET ${channel}_enabled=0,${channel}_use_proxy=0,${channel}_summary='',payload=?,updated_at=? WHERE id=1`,
+    const updated = await db.run(
+      `UPDATE alert_channels SET ${channel}_enabled=0,${channel}_use_proxy=0,${channel}_summary='',payload=?,updated_at=? WHERE id=1 AND payload=? AND updated_at=?`,
       nextPayload,
       now,
+      row.payload,
+      row.updated_at,
+    );
+    if (!updated.meta.changes)
+      throw new AlertChannelError("告警配置已变更，请刷新后重试", 409);
+    await db.run(
+      "UPDATE alert_dispatches SET status='cancelled',last_error='告警渠道已清除',updated_at=? WHERE channel=? AND status='pending'",
+      now,
+      channel,
     );
     return alertChannelsStatus(db, env);
   }
@@ -730,53 +851,125 @@ export async function updateAlertChannel(
   if (!storageReady(env))
     throw new AlertChannelError("请先配置有效的 NOTIFIER_KEY 加密密钥", 503);
 
-  const configs = await decryptConfigs(row, env);
+  const { envelope, legacy } = parseEnvelope(row.payload);
+  let nextEnvelope: CipherEnvelope = { ...envelope };
+  let existing: StoredAlertConfigs[typeof channel] | undefined;
+  let existingCorrupt = false;
+  if (legacy) {
+    try {
+      const legacyConfigs = await open<StoredAlertConfigs>(env, PURPOSE, row.payload, 32768);
+      for (const k of ALERT_CHANNELS) {
+        if (legacyConfigs?.[k]) {
+          nextEnvelope[k] = await seal(env, `${PURPOSE}:${k}`, legacyConfigs[k]);
+        }
+      }
+      existing = legacyConfigs?.[channel];
+    } catch {
+      const othersExist = ALERT_CHANNELS.some(
+        (k) => k !== channel && Boolean(row[`${k}_summary` as const]),
+      );
+      if (othersExist)
+        throw new AlertChannelError(
+          "告警配置无法解密，请恢复原 NOTIFIER_KEY 后再操作",
+          409,
+        );
+      existingCorrupt = true;
+    }
+  } else if (envelope[channel]) {
+    try {
+      existing = await decryptSingleChannel(row, channel, env);
+    } catch {
+      existingCorrupt = true;
+    }
+  }
+
   const currentEnabled = Boolean(row[`${channel}_enabled` as const]);
   const currentUseProxy = Boolean(row[`${channel}_use_proxy` as const]);
 
   const onlyToggle = Object.keys(data).every((k) =>
     ["channel", "enabled", "use_proxy"].includes(k),
   );
-  if (onlyToggle && data.enabled !== undefined && !configs[channel]) {
-    if (data.enabled)
+  if (onlyToggle && data.enabled !== undefined && !existing) {
+    if (data.enabled) {
+      if (existingCorrupt)
+        throw new AlertChannelError(
+          "告警配置无法解密，请恢复原 NOTIFIER_KEY 或重新保存该渠道配置",
+          409,
+        );
       throw new AlertChannelError("请先保存该告警渠道配置后再启用");
-    await db.run(
-      `UPDATE alert_channels SET ${channel}_enabled=0,updated_at=? WHERE id=1`,
+    }
+    const updated = await db.run(
+      `UPDATE alert_channels SET ${channel}_enabled=0,updated_at=? WHERE id=1 AND payload=? AND updated_at=?`,
       now,
+      row.payload,
+      row.updated_at,
     );
+    if (!updated.meta.changes)
+      throw new AlertChannelError("告警配置已变更，请刷新后重试", 409);
     return alertChannelsStatus(db, env);
   }
 
   const nextEnabled = data.enabled !== undefined ? data.enabled : currentEnabled;
   let summary = row[`${channel}_summary` as const];
   let nextUseProxy = currentUseProxy;
+  let resolvedConfig:
+    | WebhookChannelConfig
+    | TelegramChannelConfig
+    | EmailChannelConfig;
 
-  if (channel === "webhook") {
-    const resolved = resolveWebhook(data, configs.webhook, currentUseProxy);
-    configs.webhook = resolved.config;
-    summary = resolved.summary;
-    nextUseProxy = resolved.config.use_proxy;
-  } else if (channel === "telegram") {
-    const resolved = resolveTelegram(data, configs.telegram, currentUseProxy);
-    configs.telegram = resolved.config;
-    summary = resolved.summary;
-    nextUseProxy = resolved.config.use_proxy;
-  } else {
-    const resolved = resolveEmail(data, configs.email, currentUseProxy);
-    configs.email = resolved.config;
-    summary = resolved.summary;
-    nextUseProxy = resolved.config.use_proxy;
+  try {
+    if (channel === "webhook") {
+      const resolved = resolveWebhook(
+        data,
+        existing as WebhookChannelConfig | undefined,
+        currentUseProxy,
+      );
+      resolvedConfig = resolved.config;
+      summary = resolved.summary;
+      nextUseProxy = resolved.config.use_proxy;
+    } else if (channel === "telegram") {
+      const resolved = resolveTelegram(
+        data,
+        existing as TelegramChannelConfig | undefined,
+        currentUseProxy,
+      );
+      resolvedConfig = resolved.config;
+      summary = resolved.summary;
+      nextUseProxy = resolved.config.use_proxy;
+    } else {
+      const resolved = resolveEmail(
+        data,
+        existing as EmailChannelConfig | undefined,
+        currentUseProxy,
+      );
+      resolvedConfig = resolved.config;
+      summary = resolved.summary;
+      nextUseProxy = resolved.config.use_proxy;
+    }
+  } catch (error) {
+    if (existingCorrupt) {
+      throw new AlertChannelError(
+        "当前渠道配置无法解密，请恢复原 NOTIFIER_KEY 或重新填写完整配置",
+        409,
+      );
+    }
+    throw error;
   }
 
-  const sealed = await seal(env, PURPOSE, configs);
-  await db.run(
-    `UPDATE alert_channels SET ${channel}_enabled=?,${channel}_use_proxy=?,${channel}_summary=?,payload=?,updated_at=? WHERE id=1`,
+  nextEnvelope[channel] = await seal(env, `${PURPOSE}:${channel}`, resolvedConfig);
+  const sealed = serializeEnvelope(nextEnvelope);
+  const updated = await db.run(
+    `UPDATE alert_channels SET ${channel}_enabled=?,${channel}_use_proxy=?,${channel}_summary=?,payload=?,updated_at=? WHERE id=1 AND payload=? AND updated_at=?`,
     Number(nextEnabled),
     Number(nextUseProxy),
     summary,
     sealed,
     now,
+    row.payload,
+    row.updated_at,
   );
+  if (!updated.meta.changes)
+    throw new AlertChannelError("告警配置已变更，请刷新后重试", 409);
   return alertChannelsStatus(db, env);
 }
 
@@ -862,96 +1055,128 @@ export async function sendAlertMessage(
   let headers: Record<string, string>;
   let body: string;
 
-  if (channel === "webhook") {
-    const cfg = config as WebhookChannelConfig;
-    const safe = parseSafeHttpsUrl(cfg.url, "Webhook 地址", true);
-    targetUrl = safe.href;
-    headers = {
-      "Content-Type": "application/json",
-      "User-Agent": USER_AGENT,
-    };
-    if (cfg.header_value) headers[cfg.header_name || "Authorization"] = cfg.header_value;
-    body = JSON.stringify({
-      event: "credentials_expired",
-      severity: "warning",
-      account: {
-        username: payload.username,
-        id: payload.accountId,
-      },
-      title,
-      message: text,
-      reason: payload.reason,
-      occurred_at: occurredIso,
-      test: payload.isTest,
-    });
-  } else if (channel === "telegram") {
-    const cfg = config as TelegramChannelConfig;
-    const base = parseSafeHttpsUrl(
-      cfg.api_base || DEFAULT_TELEGRAM_API_BASE,
-      "Telegram API 地址",
-      false,
-    ).origin;
-    targetUrl = `${base}/bot${cfg.bot_token}/sendMessage`;
-    headers = {
-      "Content-Type": "application/json",
-      "User-Agent": USER_AGENT,
-    };
-    body = JSON.stringify({
-      chat_id: cfg.chat_id,
-      text,
-      disable_web_page_preview: true,
-    });
-  } else {
-    const cfg = config as EmailChannelConfig;
-    if (cfg.provider === "resend") {
-      targetUrl = "https://api.resend.com/emails";
+  try {
+    if (channel === "webhook") {
+      const cfg = config as WebhookChannelConfig;
+      const safe = parseSafeHttpsUrl(cfg.url, "Webhook 地址", true);
+      targetUrl = safe.href;
       headers = {
-        Authorization: `Bearer ${cfg.api_key}`,
+        "Content-Type": "application/json",
+        "User-Agent": USER_AGENT,
+      };
+      if (cfg.header_value) {
+        if (!/^[\x20-\x7e]*$/.test(cfg.header_value))
+          throw new AlertChannelError("Webhook 认证头值仅支持可见 ASCII 字符");
+        headers[cfg.header_name || "Authorization"] = cfg.header_value;
+      }
+      body = JSON.stringify({
+        event: "credentials_expired",
+        severity: "warning",
+        account: {
+          username: payload.username,
+          id: payload.accountId,
+        },
+        title,
+        message: text,
+        reason: payload.reason,
+        occurred_at: occurredIso,
+        test: payload.isTest,
+      });
+    } else if (channel === "telegram") {
+      const cfg = config as TelegramChannelConfig;
+      const base = parseSafeHttpsUrl(
+        cfg.api_base || DEFAULT_TELEGRAM_API_BASE,
+        "Telegram API 地址",
+        false,
+      ).origin;
+      targetUrl = `${base}/bot${cfg.bot_token}/sendMessage`;
+      headers = {
         "Content-Type": "application/json",
         "User-Agent": USER_AGENT,
       };
       body = JSON.stringify({
-        from: cfg.from,
-        to: [cfg.to],
-        subject: title,
+        chat_id: cfg.chat_id,
         text,
+        disable_web_page_preview: true,
       });
-    } else if (cfg.provider === "mailgun") {
-      const host = cfg.region === "eu" ? "api.eu.mailgun.net" : "api.mailgun.net";
-      targetUrl = `https://${host}/v3/${cfg.domain}/messages`;
-      headers = {
-        Authorization: `Basic ${btoa(`api:${cfg.api_key}`)}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": USER_AGENT,
-      };
-      body = new URLSearchParams({
-        from: cfg.from,
-        to: cfg.to,
-        subject: title,
-        text,
-      }).toString();
     } else {
-      targetUrl = "https://api.brevo.com/v3/smtp/email";
-      const parsedFrom = parseFromEmail(cfg.from);
-      headers = {
-        "api-key": cfg.api_key,
-        "Content-Type": "application/json",
-        "User-Agent": USER_AGENT,
-      };
-      body = JSON.stringify({
-        sender: parsedFrom.name
-          ? { name: parsedFrom.name, email: parsedFrom.email }
-          : { email: parsedFrom.email },
-        to: [{ email: cfg.to }],
-        subject: title,
-        textContent: text,
-      });
+      const cfg = config as EmailChannelConfig;
+      if (!/^[\x21-\x7e]+$/.test(cfg.api_key))
+        throw new AlertChannelError("邮件 API Key 仅支持可见 ASCII 字符");
+      if (cfg.provider === "resend") {
+        targetUrl = "https://api.resend.com/emails";
+        headers = {
+          Authorization: `Bearer ${cfg.api_key}`,
+          "Content-Type": "application/json",
+          "User-Agent": USER_AGENT,
+        };
+        body = JSON.stringify({
+          from: cfg.from,
+          to: [cfg.to],
+          subject: title,
+          text,
+        });
+      } else if (cfg.provider === "mailgun") {
+        const host = cfg.region === "eu" ? "api.eu.mailgun.net" : "api.mailgun.net";
+        targetUrl = `https://${host}/v3/${cfg.domain}/messages`;
+        headers = {
+          Authorization: `Basic ${btoa(`api:${cfg.api_key}`)}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": USER_AGENT,
+        };
+        body = new URLSearchParams({
+          from: cfg.from,
+          to: cfg.to,
+          subject: title,
+          text,
+        }).toString();
+      } else {
+        targetUrl = "https://api.brevo.com/v3/smtp/email";
+        const parsedFrom = parseFromEmail(cfg.from);
+        headers = {
+          "api-key": cfg.api_key,
+          "Content-Type": "application/json",
+          "User-Agent": USER_AGENT,
+        };
+        body = JSON.stringify({
+          sender: parsedFrom.name
+            ? { name: parsedFrom.name, email: parsedFrom.email }
+            : { email: parsedFrom.email },
+          to: [{ email: cfg.to }],
+          subject: title,
+          textContent: text,
+        });
+      }
     }
+  } catch (error) {
+    return {
+      ok: false,
+      retryable: false,
+      http_status: null,
+      via_proxy: false,
+      proxy_fallback: false,
+      message:
+        error instanceof AlertChannelError
+          ? error.message
+          : "告警渠道凭据或参数无效，请重新配置",
+    };
   }
 
-  const proxyAvailable = Boolean(
-    config.use_proxy && env.outbound && (await env.outbound.isProxied()),
-  );
+  let proxyAvailable = false;
+  if (config.use_proxy && env.outbound) {
+    try {
+      proxyAvailable = Boolean(await env.outbound.isProxied());
+    } catch {
+      return {
+        ok: false,
+        retryable: false,
+        http_status: null,
+        via_proxy: false,
+        proxy_fallback: true,
+        message: "全局代理配置不可用，无法经代理发送告警",
+      };
+    }
+  }
   const proxyFallback = Boolean(config.use_proxy && !proxyAvailable);
   const transport = proxyAvailable
     ? (u: string, init: RequestInit) => env.outbound!.fetch(u, init)
@@ -1045,6 +1270,7 @@ export async function sendAlertMessage(
       };
     }
   }
+  const kindLabel = payload.isTest ? "测试告警" : "凭据告警";
   return {
     ok: true,
     retryable: false,
@@ -1052,10 +1278,10 @@ export async function sendAlertMessage(
     via_proxy: proxyAvailable,
     proxy_fallback: proxyFallback,
     message: proxyAvailable
-      ? "测试告警已通过代理发送成功"
+      ? `${kindLabel}已通过代理发送成功`
       : proxyFallback
-        ? "测试告警已发送成功（全局代理未启用，已直连）"
-        : "测试告警已发送成功",
+        ? `${kindLabel}已发送成功（全局代理未启用，已直连）`
+        : `${kindLabel}已发送成功`,
   };
 }
 
@@ -1075,21 +1301,61 @@ export async function testAlertChannel(
 
   const channel = data.channel;
   const row = await readRow(db);
-  const configs = row.payload ? await decryptConfigs(row, env) : {};
   const hasDraft = Object.keys(data).some((k) => k !== "channel");
   const currentUseProxy = Boolean(row[`${channel}_use_proxy` as const]);
 
+  let savedChannel:
+    | WebhookChannelConfig
+    | TelegramChannelConfig
+    | EmailChannelConfig
+    | undefined;
+  let savedCorrupt = false;
+  if (row.payload) {
+    try {
+      savedChannel = await decryptSingleChannel(row, channel, env);
+    } catch {
+      savedCorrupt = true;
+    }
+  }
+
   let target: WebhookChannelConfig | TelegramChannelConfig | EmailChannelConfig;
   if (!hasDraft) {
-    const saved = configs[channel];
-    if (!saved) throw new AlertChannelError("请先填写或保存该渠道配置");
-    target = { ...saved, use_proxy: currentUseProxy };
-  } else if (channel === "webhook") {
-    target = resolveWebhook(data, configs.webhook, currentUseProxy).config;
-  } else if (channel === "telegram") {
-    target = resolveTelegram(data, configs.telegram, currentUseProxy).config;
+    if (savedCorrupt)
+      throw new AlertChannelError(
+        "告警配置无法解密，请恢复原 NOTIFIER_KEY 或重新保存该渠道配置",
+        409,
+      );
+    if (!savedChannel) throw new AlertChannelError("请先填写或保存该渠道配置");
+    target = { ...savedChannel, use_proxy: currentUseProxy };
   } else {
-    target = resolveEmail(data, configs.email, currentUseProxy).config;
+    try {
+      if (channel === "webhook") {
+        target = resolveWebhook(
+          data,
+          savedChannel as WebhookChannelConfig | undefined,
+          currentUseProxy,
+        ).config;
+      } else if (channel === "telegram") {
+        target = resolveTelegram(
+          data,
+          savedChannel as TelegramChannelConfig | undefined,
+          currentUseProxy,
+        ).config;
+      } else {
+        target = resolveEmail(
+          data,
+          savedChannel as EmailChannelConfig | undefined,
+          currentUseProxy,
+        ).config;
+      }
+    } catch (error) {
+      if (savedCorrupt)
+        throw new AlertChannelError(
+          "当前渠道配置无法解密，请恢复原 NOTIFIER_KEY 或填写完整草稿参数测试",
+          409,
+        );
+      throw error;
+    }
   }
 
   const testCol = `${channel}_test_at` as const;

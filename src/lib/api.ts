@@ -169,7 +169,7 @@ function applySnapshot(data: State) {
   useStore.setState({
     data,
     proxy: data.proxy,
-    alerts: data.alerts,
+    alerts: data.alerts ?? null,
     accounts: current.accounts.map((account) =>
       account.id === current.selectedAccountId
         ? {
@@ -190,12 +190,12 @@ function applySnapshot(data: State) {
 
 async function refreshSnapshot(requestVersion: number) {
   if (useStore.getState().selectedAccountId === null) {
-    const [proxy, alerts] = await Promise.all([
-      request<HttpProxyStatus>(requestVersion, "/proxy-settings"),
-      request<AlertChannelsStatus>(requestVersion, "/alert-channels"),
-    ]);
+    const proxy = await request<HttpProxyStatus>(
+      requestVersion,
+      "/proxy-settings",
+    );
     if (useStore.getState().requestVersion === requestVersion)
-      useStore.setState({ proxy, alerts });
+      useStore.setState({ proxy, alerts: null });
   } else {
     const data = await request<State>(requestVersion, "/state");
     if (useStore.getState().requestVersion === requestVersion)

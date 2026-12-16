@@ -58,15 +58,20 @@ async function failure(c: Context, channel: "scan" | "relay", error: unknown) {
     blocked === "credentials"
       ? await credentialsBlockedAlertWrites(c, s, message)
       : [];
+  const nextBlocked =
+    blocked === "credentials" && s.blocked === "pairing"
+      ? "pairing"
+      : blocked;
   await c.save([
     c.sql(
-      `UPDATE notifier SET ${channel}_error=?,${channel}_failures=${channel}_failures+1,${channel}_until=MAX(${channel}_until,?),blocked=CASE WHEN ?<>'' THEN ? ELSE blocked END,credential_alert_seq=CASE WHEN ?='credentials' AND blocked<>'credentials' AND account_id>0 THEN ? ELSE credential_alert_seq END WHERE id=?`,
+      `UPDATE notifier SET ${channel}_error=?,${channel}_failures=${channel}_failures+1,${channel}_until=MAX(${channel}_until,?),blocked=CASE WHEN ?<>'' THEN ? ELSE blocked END,credential_alert_seq=CASE WHEN ?='credentials' AND blocked<>'credentials' AND credential_alert_active=0 AND account_id>0 THEN ? ELSE credential_alert_seq END,credential_alert_active=CASE WHEN ?='credentials' AND account_id>0 THEN 1 ELSE credential_alert_active END WHERE id=?`,
       message,
       until,
-      blocked,
-      blocked,
+      nextBlocked,
+      nextBlocked,
       blocked,
       (s.credential_alert_seq ?? 0) + 1,
+      blocked,
       c.id,
     ),
     ...alertWrites,
