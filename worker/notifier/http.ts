@@ -105,7 +105,16 @@ export async function upstream(c: Context, path: string) {
   try {
     response = await withApiUsage(
       c.db,
-      c.fetcher,
+      async (input, init) => {
+        const gateway = c.env.V2EX_EGRESS;
+        if (!gateway || (await c.env.outbound?.isProxied()))
+          return c.fetcher(input, init);
+        const result = await gateway.fetch(input, init);
+        console.info(JSON.stringify({
+          event: "v2ex_gateway", channel: api ? "api" : "web", status: result.status,
+        }));
+        return result;
+      },
       () => c.now,
       (id) => {
         usageId = id;

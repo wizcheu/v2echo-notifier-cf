@@ -6,6 +6,7 @@ export interface Env {
   ADMIN_TOKEN: string;
   V2EX_COOKIE?: string;
   V2EX_PAT?: string;
+  V2EX_EGRESS?: Pick<Fetcher, "fetch">;
   NOTIFIER_KEY?: string;
   PUSH_SERVICE?: Fetcher;
   outbound?: HttpTransport;

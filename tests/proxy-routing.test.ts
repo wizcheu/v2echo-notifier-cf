@@ -11,6 +11,63 @@ afterEach(() => {
 });
 
 describe("notifier proxy routing", () => {
+  it("uses Gateway for V2EX when the proxy is off, never for push", async () => {
+    const db = new Database({} as D1Database);
+    vi.spyOn(db, "one").mockImplementation(async sql =>
+      sql.includes("FROM notifier_credentials") ? undefined : { until: 0, failures: 0 });
+    vi.spyOn(db, "batch").mockResolvedValue([]);
+    vi.spyOn(db, "statement").mockReturnValue({} as D1PreparedStatement);
+    const direct = vi.fn(async (_input: RequestInfo | URL) => Response.json({ ok: true }));
+    vi.stubGlobal("fetch", direct);
+    const routes: Array<[string, string | null, string | null, string | undefined]> = [];
+    const gateway = {
+      async fetch(input: RequestInfo | URL, init?: RequestInit) {
+        if (this !== gateway) throw new Error("invalid binding receiver");
+        const headers = new Headers(init?.headers);
+        routes.push([String(input), headers.get("Cookie"), headers.get("Authorization"), init?.redirect]);
+        return String(input) === "https://www.v2ex.com/"
+          ? new Response("from gateway")
+          : Response.json({ success: true });
+      },
+    };
+    const env = {
+      DB: {} as D1Database, ADMIN_TOKEN: "test",
+      V2EX_COOKIE: "session=synthetic", V2EX_PAT: "synthetic-pat",
+      V2EX_EGRESS: gateway,
+      outbound: createHttpTransport(async () => null),
+    };
+    const c = new Context(db, env, "fixture");
+    expect(await upstream(c, "/")).toBe("from gateway");
+    expect(await upstream(c, "/api/v2/notifications?p=1")).toEqual({ success: true });
+    await upstream(c, "/api/members/show.json?username=test");
+    await relayRequest(c, "/v1/health");
+    expect(routes).toEqual([
+      ["https://www.v2ex.com/", "session=synthetic", null, "manual"],
+      ["https://www.v2ex.com/api/v2/notifications?p=1", null, "Bearer synthetic-pat", "manual"],
+      ["https://www.v2ex.com/api/members/show.json?username=test", null, null, "manual"],
+    ]);
+    expect(direct.mock.calls.map(call => call[0])).toEqual(["https://app.v2echo.com/api/push/v1/health"]);
+    expect(db.apiRequests).toBe(2);
+    await env.outbound.close();
+  });
+
+  it("does not retry a Gateway error over a different exit", async () => {
+    const db = new Database({} as D1Database);
+    vi.spyOn(db, "one").mockResolvedValue({ until: 0, failures: 0 });
+    vi.spyOn(db, "batch").mockResolvedValue([]);
+    vi.spyOn(db, "statement").mockReturnValue({} as D1PreparedStatement);
+    const direct = vi.fn(async () => new Response("wrong exit"));
+    vi.stubGlobal("fetch", direct);
+    const env = {
+      DB: {} as D1Database, ADMIN_TOKEN: "test",
+      V2EX_EGRESS: { fetch: async () => { throw new Error("private cause"); } },
+      outbound: createHttpTransport(async () => null),
+    };
+    await expect(upstream(new Context(db, env, "fixture"), "/api/members/show.json?username=test"))
+      .rejects.toThrow("V2EX API 网络请求失败");
+    expect(direct).not.toHaveBeenCalled();
+    await env.outbound.close();
+  });
   it("preserves SOCKS5 authorities and rejects oversized UTF-8 authentication", () => {
     const config = {
       enabled: true,
@@ -76,6 +133,7 @@ describe("notifier proxy routing", () => {
       ADMIN_TOKEN: "test",
       V2EX_COOKIE: "session=synthetic",
       V2EX_PAT: "synthetic-pat",
+      V2EX_EGRESS: { fetch: async () => { throw new Error("unexpected Gateway"); } },
       PUSH_SERVICE: { fetch: service } as unknown as Fetcher,
       outbound,
     } satisfies Env;
@@ -173,6 +231,7 @@ describe("notifier proxy routing", () => {
         ADMIN_TOKEN: "test",
         V2EX_COOKIE: "session=synthetic",
         V2EX_PAT: "synthetic-pat",
+        V2EX_EGRESS: { fetch: async () => { throw new Error("unexpected Gateway"); } },
         PUSH_SERVICE: { fetch: service } as unknown as Fetcher,
         outbound,
       } satisfies Env;
