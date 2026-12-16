@@ -54,7 +54,7 @@ export interface ApiUsageState {
 export interface NotificationRecord {
   event_id: string;
   notification_id: number | null;
-  type: "notification" | "test" | "watch_update";
+  type: "notification" | "test" | "watch_update" | "assistant_alert";
   kind: string;
   status: string;
   attempts: number;

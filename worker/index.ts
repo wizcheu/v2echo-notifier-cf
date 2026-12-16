@@ -30,6 +30,12 @@ import {
   proxySettings,
   updateHttpProxy,
 } from "./proxy-settings";
+import {
+  AlertChannelError,
+  alertChannelsStatus,
+  testAlertChannel,
+  updateAlertChannel,
+} from "./alert-channels";
 import { APP_VERSION } from "../shared/version";
 import { checkLatestRelease } from "./version";
 
@@ -119,6 +125,7 @@ async function route(request: Request, env: Env, db: Database) {
       notifier: await notifierState(db, env, snapshotNow, accountID),
       api_usage: await apiUsageState(db, snapshotNow, accountID),
       proxy: await proxySettings(db, env),
+      alerts: await alertChannelsStatus(db, env),
     });
   }
   if (url.pathname === "/api/version/check") {
@@ -140,6 +147,16 @@ async function route(request: Request, env: Env, db: Database) {
     if (request.method === "GET") return json(await proxySettings(db, env));
     if (request.method === "PUT")
       return json(await updateHttpProxy(db, env, await body(request)));
+    return json({ error: "请求方法无效" }, 405);
+  }
+  if (url.pathname === "/api/alert-channels/test") {
+    if (request.method !== "POST") return json({ error: "请求方法无效" }, 405);
+    return json(await testAlertChannel(db, env, await body(request, 16384)));
+  }
+  if (url.pathname === "/api/alert-channels") {
+    if (request.method === "GET") return json(await alertChannelsStatus(db, env));
+    if (request.method === "PUT")
+      return json(await updateAlertChannel(db, env, await body(request, 16384)));
     return json({ error: "请求方法无效" }, 405);
   }
   const notificationAction = url.pathname.match(
@@ -246,6 +263,14 @@ export default {
     } catch (error) {
       if (error instanceof ProxySettingsError)
         return json({ error: error.message }, 400);
+      if (error instanceof AlertChannelError)
+        return json(
+          {
+            error: error.message,
+            ...(error.retryAt > Date.now() ? { retry_at: error.retryAt } : {}),
+          },
+          error.status,
+        );
       if (error instanceof NotifierLeaseBusy && isAppPairingRequest(request.method, url.pathname))
         return pairingRetry(409, "pairing_busy", "助手正在处理其他任务，请稍后重试上次连接。", 5);
       if (error instanceof WatchError) return json({ error: nativeWatch ? error.code : error.message, message: error.message, ...retryField(error) }, error.status);
