@@ -106,7 +106,7 @@ export async function deleteAccount(db: Database, env: Env, id: number, fetcher?
       c.sql(`DELETE FROM watch_local_operations WHERE profile_id IN (${profiles})`, id, id, id, state.account_id),
       c.sql(`DELETE FROM watch_cancellations WHERE binding_id IN (${profiles})`, id, id, id, state.account_id),
       ...["notifier_credentials", "notifier_pairing_invitation", "notifier_source_transfer", "watch_app_invitation", "watch_control", "unread_control", "notifier"].map(table => c.sql(`DELETE FROM ${table} WHERE id=?`, id)),
-      ...["notification_candidates", "unread_items", "watch_targets", "notification_checks", "api_usage", "api_daily", "watch_app_clients"].map(table => c.sql(`DELETE FROM ${table} WHERE notifier_id=?`, id)),
+      ...["notification_candidates", "unread_items", "watch_targets", "notification_checks", "api_usage", "api_daily", "watch_app_clients", "alert_dispatches"].map(table => c.sql(`DELETE FROM ${table} WHERE notifier_id=?`, id)),
       ...["notification_outbox", "notification_dedup", "notification_history", "notification_samples", "watch_dedup"].map(table => c.sql(`DELETE FROM ${table} WHERE account_id=?`, state.account_id)),
     ]);
     return result;

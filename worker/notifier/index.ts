@@ -30,6 +30,12 @@ import { syncWatches, watchState } from "./watch-config";
 import { refreshWatches, watchStep } from "./watch-scanner";
 import { createSourceTransfer, completeSourceTransfer } from "./source-transfer";
 import { updateCredentials } from "./credentials";
+import {
+  credentialsBlockedAlertWrites,
+  dispatchPendingAlerts,
+  expireAlertDispatchWrites,
+  pruneAlertDispatchWrites,
+} from "./alerts";
 
 async function failure(c: Context, channel: "scan" | "relay", error: unknown) {
   const message =
@@ -48,25 +54,39 @@ async function failure(c: Context, channel: "scan" | "relay", error: unknown) {
     retryAt > c.now
       ? retryAt
       : Math.max(retryAt, c.now + backoff(s[`${channel}_failures`] + 1));
-  await c.update(
-    `UPDATE notifier SET ${channel}_error=?,${channel}_failures=${channel}_failures+1,${channel}_until=MAX(${channel}_until,?),blocked=CASE WHEN ?<>'' THEN ? ELSE blocked END WHERE id=?`,
-    message,
-    until,
-    blocked,
-    blocked, c.id,
-  );
+  const alertWrites =
+    blocked === "credentials"
+      ? await credentialsBlockedAlertWrites(c, s, message)
+      : [];
+  await c.save([
+    c.sql(
+      `UPDATE notifier SET ${channel}_error=?,${channel}_failures=${channel}_failures+1,${channel}_until=MAX(${channel}_until,?),blocked=CASE WHEN ?<>'' THEN ? ELSE blocked END,credential_alert_seq=CASE WHEN ?='credentials' AND blocked<>'credentials' AND account_id>0 THEN ? ELSE credential_alert_seq END WHERE id=?`,
+      message,
+      until,
+      blocked,
+      blocked,
+      blocked,
+      (s.credential_alert_seq ?? 0) + 1,
+      c.id,
+    ),
+    ...alertWrites,
+  ]);
 }
 async function expire(c: Context) {
   const state = await c.state();
   if (!state || state.blocked === "deleting") return;
-  await c.update(
-    `UPDATE notification_outbox SET status='expired',detail=CASE WHEN status='unclassified' THEN '分类未确认，已过期；未继续发送' ELSE '已超过事件有效期' END,updated_at=? WHERE (status IN ('pending','submitted','unclassified') AND expires_at<=?) AND account_id=(SELECT account_id FROM notifier WHERE id=?)`,
-    c.now,
-    c.now, c.id,
-  );
+  await c.save([
+    c.sql(
+      `UPDATE notification_outbox SET status='expired',detail=CASE WHEN status='unclassified' THEN '分类未确认，已过期；未继续发送' ELSE '已超过事件有效期' END,updated_at=? WHERE (status IN ('pending','submitted','unclassified') AND expires_at<=?) AND account_id=(SELECT account_id FROM notifier WHERE id=?)`,
+      c.now,
+      c.now, c.id,
+    ),
+    expireAlertDispatchWrites(c),
+  ]);
   const s = await c.state();
   if (s.cleanup_at > c.now) return;
   await c.save([
+    ...pruneAlertDispatchWrites(c),
     c.sql(`DELETE FROM notification_samples WHERE (fetched_at<=?) AND account_id=(SELECT account_id FROM notifier WHERE id=?)`, c.now - SAMPLE_MAX_AGE, c.id),
     c.sql("DELETE FROM watch_app_invitation WHERE expires_at<=? AND id=?", c.now, c.id),
     c.sql(`DELETE FROM watch_cancellations WHERE (created_at<?) AND binding_id=(SELECT binding_id FROM notifier WHERE id=?)`, c.now - 2 * 86400000, c.id),
@@ -119,29 +139,35 @@ export async function notifierTick(
   now = Date.now(),
   requestedAccountID?: number,
 ) {
-  const candidates = requestedAccountID === undefined ? await db.all<CheckSchedule & { id: number; enabled: number; control_due: number; delivery_due: number }>(
-    `SELECT n.id,n.enabled,n.check_start_hour,n.check_end_hour,
+  const candidates = requestedAccountID === undefined ? await db.all<CheckSchedule & { id: number; enabled: number; blocked: string; control_due: number; delivery_due: number; alert_due: number }>(
+    `SELECT n.id,n.enabled,n.blocked,n.check_start_hour,n.check_end_hour,
        (w.next_sync<=? AND n.binding_id<>'' AND n.sender_enc<>'' AND n.blocked NOT IN ('pairing','deleting')) AS control_due,
-       EXISTS(SELECT 1 FROM notification_outbox o WHERE o.account_id=n.account_id AND o.status IN ('pending','submitted') AND o.next_at<=? AND o.expires_at>?) AS delivery_due
+       EXISTS(SELECT 1 FROM notification_outbox o WHERE o.account_id=n.account_id AND o.status IN ('pending','submitted') AND o.next_at<=? AND o.expires_at>? AND (n.blocked='' OR (n.blocked='credentials' AND o.type='assistant_alert'))) AS delivery_due,
+       EXISTS(SELECT 1 FROM alert_dispatches d WHERE d.notifier_id=n.id AND d.status='pending' AND d.next_at<=? AND d.expires_at>?) AS alert_due
      FROM notifier n JOIN watch_control w ON w.id=n.id CROSS JOIN control c
      WHERE c.id=1 AND n.next_dispatch<=? AND n.blocked<>'deleting'
-     ORDER BY n.id<=c.last_notifier_id,n.id`, now, now, now, now) : [];
+     ORDER BY n.id<=c.last_notifier_id,n.id`, now, now, now, now, now, now) : [];
   const selected = requestedAccountID === undefined
-    ? candidates.find(row => row.control_due || row.enabled && (row.delivery_due || checkWindow(now, row).open))
+    ? candidates.find(row => row.control_due || row.alert_due || (row.enabled && (row.delivery_due || checkWindow(now, row).open)))
     : { id: requestedAccountID };
   if (!selected) return { handled: false, reason: candidates.some(row => row.enabled && !checkWindow(now, row).open) ? "当前不在检查时段，将在下一时段自动继续" : "暂无到期的账号任务" };
   const accountID = selected.id;
-  const settings = await db.one<CheckSchedule & { enabled: number }>(
-    "SELECT enabled,check_start_hour,check_end_hour FROM notifier WHERE id=?", accountID,
+  const settings = await db.one<CheckSchedule & { enabled: number; blocked: string }>(
+    "SELECT enabled,blocked,check_start_hour,check_end_hour FROM notifier WHERE id=?", accountID,
   );
+  if (!settings) return { handled: false, reason: "账号已移除" };
   const controlDue = await db.one<{ due: number }>(`SELECT 1 AS due FROM watch_control w,notifier n
     WHERE w.id=? AND n.id=w.id AND w.next_sync<=? AND n.binding_id<>'' AND n.sender_enc<>'' AND n.blocked NOT IN ('pairing','deleting')`, accountID, now);
-  if (!settings?.enabled && !controlDue) return { handled: false, reason: "真实通知已暂停" };
-  if (!controlDue && !checkWindow(now, settings).open) {
+  const alertDue = await db.one<{ due: number }>(
+    "SELECT 1 AS due FROM alert_dispatches WHERE notifier_id=? AND status='pending' AND next_at<=? AND expires_at>? LIMIT 1",
+    accountID, now, now,
+  );
+  if (!settings?.enabled && !controlDue && !alertDue) return { handled: false, reason: "真实通知已暂停" };
+  if (!controlDue && !alertDue && !checkWindow(now, settings).open) {
     const due = await db.one<{ ready: number }>(
-      "SELECT 1 AS ready FROM notification_outbox WHERE status IN ('pending','submitted') AND next_at<=? AND expires_at>? AND account_id=(SELECT account_id FROM notifier WHERE id=?) LIMIT 1",
+      "SELECT 1 AS ready FROM notification_outbox WHERE status IN ('pending','submitted') AND next_at<=? AND expires_at>? AND (?='' OR (?='credentials' AND type='assistant_alert')) AND account_id=(SELECT account_id FROM notifier WHERE id=?) LIMIT 1",
       now,
-      now, accountID,
+      now, settings.blocked, settings.blocked, accountID,
     );
     // No lease writes or empty check records while an idle assistant waits overnight.
     if (!due)
@@ -166,15 +192,36 @@ export async function notifierTick(
           try { await syncWatches(c); } catch { /* syncWatches persists the diagnostic/backoff. */ }
           // A slow ownership exchange gets its own bounded turn. Routine source
           // checks may share a turn so many accounts cannot starve all scans.
-          if (!s.enabled || c.now - started >= 30000)
+          if ((!s.enabled && !alertDue) || c.now - started >= 30000)
             return { handled: true, reason: "已检查推送连接，采集继续遵守检查时段与重试等待时间" };
         }
-        if (!s.enabled) return { handled: false, reason: "真实通知已暂停" };
         await expire(c);
-        if (!storageReady(env) || !s.binding_id)
+        if (!s.enabled) {
+          if (alertDue) {
+            await dispatchPendingAlerts(c);
+            return { handled: true, reason: "已处理待发送的凭据告警" };
+          }
+          return { handled: false, reason: "真实通知已暂停" };
+        }
+        if (s.blocked === "credentials") {
+          if (storageReady(env) && s.binding_id && s.sender_enc) {
+            try {
+              await relayStep(c);
+            } catch (e) {
+              await failure(c, "relay", e);
+            }
+          }
+          if (c.now - started < 45000) await dispatchPendingAlerts(c);
+          return { handled: true, reason: "需要处理账号凭据异常，已尝试投递告警" };
+        }
+        if (!storageReady(env) || !s.binding_id) {
+          if (alertDue) await dispatchPendingAlerts(c);
           return { handled: true, reason: "请先完成加密存储配置与配对" };
-        if (s.blocked)
+        }
+        if (s.blocked) {
+          if (alertDue) await dispatchPendingAlerts(c);
           return { handled: true, reason: "需要处理账号或配对异常" };
+        }
         const window = checkWindow(c.now, s);
         const scopeChanged = s.credential_scope !== (await credentialScope(c));
         if (
@@ -193,8 +240,10 @@ export async function notifierTick(
         }
         // A secret change must be re-verified before old queued content can leave.
         const current = await c.state();
-        if (current.credential_scope !== (await credentialScope(c)))
+        if (current.credential_scope !== (await credentialScope(c))) {
+          if (c.now - started < 45000) await dispatchPendingAlerts(c);
           return { handled: true, reason: "等待重新确认当前账号" };
+        }
         try {
           await relayStep(c);
         } catch (e) {
@@ -202,6 +251,7 @@ export async function notifierTick(
         }
         // Ordinary notices and receipts go first. Do not spend the remaining lease on another slow request.
         if (window.open && c.now - started < 40000) await watchStep(c);
+        if (c.now - started < 45000) await dispatchPendingAlerts(c);
         return {
           handled: true,
           reason: window.open

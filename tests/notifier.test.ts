@@ -3007,7 +3007,9 @@ describe("real notification test samples", () => {
       samplePage(notice(100), foreign),
     ]);
     expect(result.error).toContain("收件人");
-    expect(await rows()).toEqual([]);
+    expect((await rows()).map((r: any) => ({ type: r.type, kind: r.kind }))).toEqual([
+      { type: "assistant_alert", kind: "credentials" },
+    ]);
     expect((await state()).blocked).toBe("credentials");
   });
 
@@ -3026,7 +3028,9 @@ describe("real notification test samples", () => {
     expect(result.error).toContain("此账号不符");
     expect(result.calls).toHaveLength(1);
     expect(result.calls[0].url).toContain("/api/v2/member");
-    expect(await rows()).toEqual([]);
+    expect((await rows()).map((r: any) => ({ type: r.type, kind: r.kind }))).toEqual([
+      { type: "assistant_alert", kind: "credentials" },
+    ]);
     expect((await state()).blocked).toBe("credentials");
   });
 

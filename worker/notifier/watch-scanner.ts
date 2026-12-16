@@ -7,6 +7,7 @@ import { DEDUP_LIMIT, IDENTITY_MAX_AGE, NotifierError, QUEUE_LIMIT, scopeContent
 import { credentialScope, verifyIdentity } from "./pairing";
 import { accessWaitMessage } from "./response-errors";
 import { backoff } from "./relay";
+import { markCredentialsBlocked } from "./alerts";
 import { cachedWatchConfig } from "./watch-config";
 import { followingTopicContent, topicRepliesContent } from "./watch-content";
 import { parseFollowedMembers, parseMembersFeed, parseWatchedTopic, parseWatchedTopicHeader, type FollowingTopic, type WatchReply } from "./watch-parsers";
@@ -329,11 +330,24 @@ async function checkWatchTarget(c: Context, s: Notifier, config: WatchConfig, ta
     }, checkTarget);
   } catch (error) {
     const message = error instanceof NotifierError ? error.message : "关注检查未完成，保留进度等待重试";
-    await c.save([
-      c.sql(`UPDATE watch_targets SET failures=failures+1,error=?,next_check=? WHERE (target_key=? AND epoch=?) AND notifier_id=?`,
-        message, Math.max(c.now + backoff(consecutiveFailures + 1), error instanceof NotifierError ? error.retryAt : 0), target.target_key, target.epoch, c.id),
-      ...(error instanceof NotifierError && error.block ? [c.sql("UPDATE notifier SET blocked=? WHERE id=?", error.block, c.id)] : []),
-    ]);
+    const targetWrite = c.sql(
+      `UPDATE watch_targets SET failures=failures+1,error=?,next_check=? WHERE (target_key=? AND epoch=?) AND notifier_id=?`,
+      message,
+      Math.max(c.now + backoff(consecutiveFailures + 1), error instanceof NotifierError ? error.retryAt : 0),
+      target.target_key,
+      target.epoch,
+      c.id,
+    );
+    if (error instanceof NotifierError && error.block === "credentials") {
+      await markCredentialsBlocked(c, message, [targetWrite]);
+    } else {
+      await c.save([
+        targetWrite,
+        ...(error instanceof NotifierError && error.block
+          ? [c.sql("UPDATE notifier SET blocked=? WHERE id=?", error.block, c.id)]
+          : []),
+      ]);
+    }
   }
 }
 
@@ -362,7 +376,7 @@ export async function refreshWatches(c: Context, input: Record<string, unknown> 
       s = await c.state();
     } catch (error) {
       if (error instanceof NotifierError && error.block === "credentials")
-        await c.update("UPDATE notifier SET blocked='credentials' WHERE id=?", c.id);
+        await markCredentialsBlocked(c, error.message);
       throw error;
     }
   }

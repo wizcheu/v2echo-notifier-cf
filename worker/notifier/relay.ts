@@ -56,6 +56,7 @@ async function capabilities(c: Context) {
     testAvatars:
       Number.isSafeInteger(health.notification_test_avatars) &&
       Number(health.notification_test_avatars) >= 1,
+    assistantAlerts: health.assistant_alerts === 1,
     events: Math.min(20, Number(health.max_events)),
     receipts: Math.min(50, Number(health.max_receipts)),
     bytes: Math.min(65536, Number(health.max_sync_bytes)),
@@ -63,6 +64,26 @@ async function capabilities(c: Context) {
   };
 }
 async function prepare(c: Context, s: Notifier, row: Outbox, sender: string) {
+  if (row.type === "assistant_alert") {
+    const wire = {
+      event_id: row.event_id,
+      type: "assistant_alert" as const,
+      source_account_id: s.account_id,
+      alert_kind: "credentials" as const,
+      created_at: new Date(row.created_at).toISOString(),
+      expires_at: new Date(row.expires_at).toISOString(),
+    };
+    await c.save([
+      c.sql(
+        `UPDATE notification_outbox SET wire=?,updated_at=? WHERE (event_id=? AND wire IS NULL AND attempts=0 AND status='pending') AND account_id=(SELECT account_id FROM notifier WHERE id=?)`,
+        JSON.stringify(wire),
+        c.now,
+        row.event_id,
+        c.id,
+      ),
+    ]);
+    return;
+  }
   const recipients = await validateRecipients(
     (await relayRequest(c, isWatchEvent(row) ? "/v1/recipient-keys?purpose=watch" : "/v1/recipient-keys", sender)).data,
     s.account_id,
@@ -242,20 +263,30 @@ function classifiedWire(row: Outbox): boolean {
 /** Pending means remote receipt is confirmed: future rounds query IDs, never resend. */
 export async function relayStep(c: Context, testEventID = "") {
   const s = await c.state();
-  if (!s.enabled || s.blocked || !s.sender_enc || s.relay_until > c.now) return;
+  const alertOnly = s.blocked === "credentials";
+  if (
+    !s.enabled ||
+    (s.blocked && !alertOnly) ||
+    !s.sender_enc ||
+    s.relay_until > c.now
+  )
+    return;
   const fresh =
+    !alertOnly &&
     s.scan_stage === "idle" &&
     !s.scan_error &&
     s.last_scan > c.now - 2 * HOME_REFRESH_INTERVAL &&
     s.unread > 0;
   const candidates = await c.db.all<Outbox>(
-    `SELECT * FROM notification_outbox WHERE (binding_id=? AND status IN ('pending','submitted') AND next_at<=? AND expires_at>? AND (status='submitted' OR attempts>0 OR type IN ('test','watch_update') OR ?=1) AND (?='' OR (type='test' AND event_id=?))) AND account_id=(SELECT account_id FROM notifier WHERE id=?) ORDER BY type='watch_update',created_at,event_id LIMIT 70`,
+    `SELECT * FROM notification_outbox WHERE (binding_id=? AND status IN ('pending','submitted') AND next_at<=? AND expires_at>? AND (?=0 OR type='assistant_alert') AND (status='submitted' OR attempts>0 OR type IN ('test','watch_update','assistant_alert') OR ?=1) AND (?='' OR (type='test' AND event_id=?))) AND account_id=(SELECT account_id FROM notifier WHERE id=?) ORDER BY type='assistant_alert' DESC,type='watch_update',created_at,event_id LIMIT 70`,
     s.binding_id,
     c.now,
     c.now,
+    Number(alertOnly),
     Number(fresh),
     testEventID,
-    testEventID, c.id,
+    testEventID,
+    c.id,
   );
   const held = candidates.filter(
     (row) =>
@@ -296,12 +327,32 @@ export async function relayStep(c: Context, testEventID = "") {
     bytes: 65536,
     interval: 30000,
     testAvatars: false,
+    assistantAlerts: false,
     watches: false,
     watchComments: false,
     watchTests: false,
   };
   const needsContent = due.some((r) => r.status === "pending");
   if (needsContent) caps = await capabilities(c);
+  if (!caps.assistantAlerts) {
+    const waiting = due.filter(
+      (row) => row.type === "assistant_alert" && row.status === "pending",
+    );
+    if (waiting.length)
+      await c.save(
+        waiting.map((row) =>
+          c.sql(
+            `UPDATE notification_outbox SET next_at=?,updated_at=?,detail='等待推送服务支持凭据告警' WHERE (event_id=? AND status='pending') AND account_id=(SELECT account_id FROM notifier WHERE id=?)`,
+            c.now + 300000,
+            c.now,
+            row.event_id,
+            c.id,
+          ),
+        ),
+      );
+    due = due.filter((row) => !waiting.includes(row));
+    if (!due.length) return;
+  }
   if (!caps.watches) {
     const waiting = due.filter(row => isWatchEvent(row) && row.status === "pending");
     if (waiting.length) await c.save(waiting.map(row => c.sql(

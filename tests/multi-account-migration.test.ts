@@ -4,7 +4,7 @@ import { build } from "esbuild";
 import { readFile, readdir } from "node:fs/promises";
 
 let mf: Miniflare, db: Awaited<ReturnType<Miniflare["getD1Database"]>>;
-let original: string[], migration: string;
+let original: string[], migration: string, later: string[];
 const name = "0018_multi_account.sql";
 const admin = "synthetic-migration-admin-".repeat(3);
 const binding = "11111111-1111-4111-8111-111111111111";
@@ -36,6 +36,7 @@ beforeAll(async () => {
   const names = (await readdir("migrations")).sort();
   original = await Promise.all(names.filter(path => path < name).map(path => readFile(`migrations/${path}`, "utf8")));
   migration = await readFile(`migrations/${name}`, "utf8");
+  later = await Promise.all(names.filter(path => path > name).map(path => readFile(`migrations/${path}`, "utf8")));
 }, 60000);
 afterAll(async () => { await mf?.dispose(); });
 beforeEach(async () => {
@@ -104,7 +105,7 @@ it.each(["statement", "unique"])("rolls back a %s failure with the complete D1 m
 
 it("reads legacy ciphertext only for local id 1 and upgrades it on the next credential write", async () => {
   await apply();
-  await db.exec(flatten(await readFile("migrations/0019_account_avatar.sql", "utf8")));
+  for (const file of later) await db.exec(flatten(file));
   const now = Date.now() + 1000;
   const responses = [ { body: { success: true, result: { id: 7, username: "tester" } } },
     { body: '<a class="top" href="/member/tester">tester</a><div id="Rightbar"><a href="/notifications">0 unread notifications</a></div><div id="Main"><span class="item_title"><a href="/t/1">topic</a></span></div>' } ];

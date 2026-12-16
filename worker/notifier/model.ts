@@ -66,6 +66,7 @@ export interface Notifier extends CheckPolicy {
   history_at: number;
   history_error: string;
   check_errors_acked_at: number;
+  credential_alert_seq: number;
 }
 export interface Candidate {
   notification_id: number;
@@ -74,12 +75,12 @@ export interface Candidate {
   avatar_url: string;
 }
 export interface Outbox extends Omit<Candidate, "notification_id" | "kind"> {
-  kind: NotificationKind | WatchTestKind;
+  kind: NotificationKind | WatchTestKind | "credentials";
   notification_id: number | null;
   event_id: string;
   account_id: number;
   binding_id: string;
-  type: "notification" | "test" | "watch_update";
+  type: "notification" | "test" | "watch_update" | "assistant_alert";
   watch_meta: string;
   unread: number;
   wire: string | null;

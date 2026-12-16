@@ -177,7 +177,7 @@ export async function notificationRecords(
       args.push(source);
     }
   } else {
-    const type = choose(query, "type", ["all", "notification", "test", "watch_update"]);
+    const type = choose(query, "type", ["all", "notification", "test", "watch_update", "assistant_alert"]);
     if (type !== "all") {
       where.push("type=?");
       args.push(type);

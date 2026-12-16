@@ -4,6 +4,7 @@ import { open, seal, storageReady } from "./crypto";
 import { relayRequest, upstream } from "./http";
 import { IDENTITY_MAX_AGE, NotifierError, UUID, type Notifier } from "./model";
 import { accessWaitMessage } from "./response-errors";
+import { cancelPendingCredentialAlertWrites } from "./alerts";
 
 export async function credentialScope(c: Context) {
   const env = await c.credentials();
@@ -81,6 +82,7 @@ export async function verifyIdentity(c: Context) {
       count,
       c.now, c.id,
     ),
+    ...cancelPendingCredentialAlertWrites(c, member.id),
   ]);
   return member;
 }
@@ -169,6 +171,7 @@ export async function savePairing(
     ),
     c.sql("DELETE FROM notifier_pairing_invitation WHERE id=?", c.id),
     c.sql("DELETE FROM notifier_source_transfer WHERE id=?", c.id),
+    ...cancelPendingCredentialAlertWrites(c, prior.account_id),
     ...(confirmation ? [await confirmation(result.binding_id)] : []),
   ]);
 }

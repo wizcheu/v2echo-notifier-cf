@@ -6,6 +6,7 @@ import { open, seal, storageReady } from "./crypto";
 import { cookieHeader } from "./http";
 import { NotifierError } from "./model";
 import { probeIdentity } from "./pairing";
+import { cancelPendingCredentialAlertWrites } from "./alerts";
 
 interface Credentials {
   cookie: string;
@@ -105,6 +106,7 @@ export async function updateCredentials(c: Context, data: Record<string, unknown
       updatedAt,
       c.id,
     ),
+    ...cancelPendingCredentialAlertWrites(c, member.id),
   ]);
   return { reason: "Cookie 与 PAT 已验证并加密保存" };
 }

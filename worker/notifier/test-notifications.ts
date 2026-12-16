@@ -17,6 +17,7 @@ import { credentialScope, probeIdentity, verifyIdentity } from "./pairing";
 import { notificationPage, presentation } from "./presentation";
 import { cachedSample, sampleStatements } from "./sample-cache";
 import { watchTestSample } from "./watch-test-notifications";
+import { markCredentialsBlocked } from "./alerts";
 
 const SAMPLE_LIMIT = 100;
 const PAGE_LIMIT = 10;
@@ -166,7 +167,7 @@ export async function queueTestNotification(c: Context, input: unknown) {
     };
   } catch (error) {
     if (error instanceof NotifierError && error.block === "credentials")
-      await c.update("UPDATE notifier SET blocked='credentials' WHERE id=?", c.id);
+      await markCredentialsBlocked(c, error.message);
     throw error;
   }
 }

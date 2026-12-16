@@ -802,7 +802,13 @@ it.each([401, 429])("stops a candidate slice on HTTP %i and preserves the pendin
     { status, body: "blocked", headers: status === 429 ? { "retry-after": "900" } : {} }] });
   expect(pendingIDs(await followingState())).toEqual([201, 202]);
   expect((await followingState()).seen).not.toContain(201);
-  expect(await events()).toEqual([]);
+  if (status === 401) {
+    expect((await events()).map((r: any) => ({ type: r.type, kind: r.kind }))).toEqual([
+      { type: "assistant_alert", kind: "credentials" },
+    ]);
+  } else {
+    expect(await events()).toEqual([]);
+  }
   const target = await db.prepare("SELECT failures,next_check FROM watch_targets").first<any>();
   expect(target.failures).toBe(1);
   if (status === 401) expect((await db.prepare("SELECT blocked FROM notifier").first<any>()).blocked).toBe("credentials");
@@ -998,9 +1004,15 @@ it.each([401, 429])("stops source collection on HTTP %i and preserves the last v
   expect(paths(result)).toEqual(["/my/following?p=1", "/?tab=members"]);
   expect((await followingState()).member_feed).toEqual(before.member_feed);
   expect((await followingState()).seen).toEqual(before.seen);
-  expect(await events()).toEqual([]);
-  if (status === 401) expect((await db.prepare("SELECT blocked FROM notifier").first<any>()).blocked).toBe("credentials");
-  else expect((await db.prepare("SELECT web_until FROM control").first<any>()).web_until).toBeGreaterThanOrEqual(now + 900000);
+  if (status === 401) {
+    expect((await events()).map((r: any) => ({ type: r.type, kind: r.kind }))).toEqual([
+      { type: "assistant_alert", kind: "credentials" },
+    ]);
+    expect((await db.prepare("SELECT blocked FROM notifier").first<any>()).blocked).toBe("credentials");
+  } else {
+    expect(await events()).toEqual([]);
+    expect((await db.prepare("SELECT web_until FROM control").first<any>()).web_until).toBeGreaterThanOrEqual(now + 900000);
+  }
 });
 
 it("refreshes an expired member list after feed throttling before checking old pending topics", async () => {

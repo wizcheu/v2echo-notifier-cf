@@ -198,7 +198,10 @@ describe("real watch test samples", () => {
     now += 61000;
     await db.prepare("UPDATE notifier SET verified_at=? WHERE id=1").bind(now - 7 * 3600000).run();
     const result = await queue("topic_reply", [profile(8, "other"), { body: home("other") }, { body: replies() }]);
-    expect(result.error).toBeTruthy(); expect(result.block).toBe("credentials"); expect(await rows()).toEqual([]);
+    expect(result.error).toBeTruthy(); expect(result.block).toBe("credentials");
+    expect((await rows()).map((r: any) => ({ type: r.type, kind: r.kind }))).toEqual([
+      { type: "assistant_alert", kind: "credentials" },
+    ]);
     expect(paths(result)).not.toContain("/t/8?p=1");
   });
 
