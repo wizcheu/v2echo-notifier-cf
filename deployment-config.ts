@@ -6,12 +6,14 @@ export interface DeploymentConfig {
   workerName: string;
   domain?: string;
   pushService?: string;
+  gateway?: boolean;
 }
 
 export function validateDeployment(value: unknown): DeploymentConfig {
   const v = value as Partial<DeploymentConfig> | null;
   if (!v || typeof v !== "object" || Array.isArray(v) ||
-      Object.keys(v).some(k => !["accountId", "databaseId", "workerName", "domain", "pushService"].includes(k)) ||
+      Object.keys(v).some(k => !["accountId", "databaseId", "workerName", "domain", "pushService", "gateway"].includes(k)) ||
+      (v.gateway !== undefined && typeof v.gateway !== "boolean") ||
       !/^[a-f0-9]{32}$/.test(v.accountId ?? "") ||
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v.databaseId ?? "") ||
       v.databaseId === "00000000-0000-4000-8000-000000000001" ||

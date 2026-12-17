@@ -24,6 +24,10 @@
     text-wrap: balance;
   }
 
+  p {
+    text-wrap: pretty;
+  }
+
   /* Override Radix scroll locking for sticky headers */
   body[data-scroll-locked] {
     overflow: unset !important;
@@ -95,6 +99,32 @@
   }
 }
 
+/* Theme-tinted brand icon elevation & pop feedback */
+.brand-icon-elevated {
+  filter: drop-shadow(0 10px 22px color-mix(in srgb, var(--brand-shadow) 34%, rgb(15 21 25 / 16%)));
+  transition: filter 240ms ease;
+}
+
+.dark .brand-icon-elevated {
+  filter: drop-shadow(0 12px 26px color-mix(in srgb, var(--brand-shadow) 28%, rgb(0 0 0 / 56%)));
+}
+
+.animate-icon-pop {
+  animation: iconPop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes iconPop {
+  0% {
+    transform: scale(0.9);
+  }
+  55% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 /* Subtle route & panel entrance */
 .animate-page-in {
   animation: pageEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -113,6 +143,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-page-in,
+  .animate-icon-pop,
   .CollapsibleContent[data-state='open'],
   .CollapsibleContent[data-state='closed'] {
     animation: none;

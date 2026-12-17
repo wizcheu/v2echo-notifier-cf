@@ -1,38 +1,55 @@
-import brandIconDark from '@/assets/brand-icon-dark.png'
-import brandIconLight from '@/assets/brand-icon-light.png'
+import { useAccent } from '@/context/accent-provider'
+import { themeIconPath, type Accent } from '@/lib/theme-presets'
 import { cn } from '@/lib/utils'
 
 /**
- * Icon Composer 6F-2 Light / M4 Dark BrandViolet app icon for the web UI.
+ * Theme-linked V2Echo app icon matching the iOS App & marketing site.
+ * Renders paired Light/Dark 128px PNGs with crossfade and optional pop animation.
  */
 export function BrandMark({
   className,
   label,
+  preset,
+  elevated = false,
+  popKey,
 }: {
   className?: string
   label?: string
+  preset?: Accent
+  elevated?: boolean
+  popKey?: number | string
 }) {
+  const { accent } = useAccent()
+  const activePreset = preset ?? accent
+  const lightSrc = themeIconPath(activePreset, 'light')
+  const darkSrc = themeIconPath(activePreset, 'dark')
+
   return (
     <span
+      key={popKey}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
       className={cn(
-        'relative inline-flex shrink-0 select-none drop-shadow-[0_1px_2px_rgba(15,17,26,0.14)] dark:drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]',
-        className,
+        'relative inline-flex shrink-0 select-none',
+        elevated
+          ? 'brand-icon-elevated'
+          : 'drop-shadow-[0_1px_2px_rgba(15,21,25,0.14)] dark:drop-shadow-[0_2px_6px_rgba(0,0,0,0.52)]',
+        popKey !== undefined && 'animate-icon-pop',
+        className
       )}
     >
       <img
-        src={brandIconLight}
+        src={lightSrc}
         alt=""
         decoding="async"
-        className="block size-full object-contain dark:hidden"
+        className="block size-full object-contain opacity-100 transition-opacity duration-200 dark:opacity-0"
       />
       <img
-        src={brandIconDark}
+        src={darkSrc}
         alt=""
         decoding="async"
-        className="hidden size-full object-contain dark:block"
+        className="pointer-events-none absolute inset-0 block size-full object-contain opacity-0 transition-opacity duration-200 dark:opacity-100"
       />
     </span>
   )

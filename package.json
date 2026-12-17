@@ -1,7 +1,7 @@
 {
   "name": "v2echo-notifier-cf",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "cf dev",
@@ -49,19 +49,19 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.0-beta.v.3",
+    "@cloudflare/vite-plugin": "^2.1.1",
     "@cloudflare/workers-types": "^5.20261021.1",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "cf": "^1.0.0-beta.20",
+    "cf": "^1.1.0",
     "esbuild": "^0.28.2",
     "miniflare": "^5.20261019.1-beta",
     "oxlint": "^1.88.0",
     "prettier": "^3.9.10",
     "typescript": "~6.0.3",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vitest": "^5.0.5"
   },
   "overrides": {

@@ -37,7 +37,9 @@
   - `GET` / `PUT /api/app/v1/watches`：使用独立管理凭据读写规则，不授予网页管理员或发送权限。
   - **换助手实例**：在新未绑定助手生成 `V2T-` 二维码，由已绑定设备扫码原子切换来源并撤销旧 sender。
 
-## 网络代理
+## 网络出口
+
+没有启用代理时，V2EX 请求优先使用 Workers VPC 的 `V2EX_EGRESS` 绑定（`cf1:network`），未绑定时直连。Gateway 出错时按现有策略退避。推送服务不使用该绑定。管理台通过 `proxy.gateway_bound` 展示绑定状态，订阅查询和授权仅由本机脚本执行。[Gateway 部署说明](deployment.md#cloudflare-gateway)
 
 在 **设置 → 网络与诊断** 支持配置 `http://主机:端口`（CONNECT）或 `socks5://主机:端口`（可选认证），加密存于 D1，默认关闭。启用后所有上游 V2EX 与推送请求经代理隧道出站，由固定版本 `tunnelfetch` 端到端校验证书，异常不回退直连。`POST /api/proxy-settings/test` 在不保存、不带凭据前提下测试 V2EX 连通性。
 

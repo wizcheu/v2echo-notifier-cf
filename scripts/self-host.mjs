@@ -12,6 +12,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -19,6 +20,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { chooseGateway, gatewayOption } from "./gateway.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.basename(SCRIPT_DIR) === "scripts" ? path.resolve(SCRIPT_DIR, "..") : SCRIPT_DIR;
@@ -72,6 +74,8 @@ export function buildDeploymentConfig(input) {
   const workerName = String(input?.workerName ?? "v2echo-notifier-cf").trim().toLowerCase();
   const domain = input?.domain ? String(input.domain).trim().toLowerCase() : undefined;
   const pushService = input?.pushService ? String(input.pushService).trim().toLowerCase() : undefined;
+  const gateway = input?.gateway;
+  if (gateway !== undefined && typeof gateway !== "boolean") throw new Error("gateway 必须是布尔值。");
 
   if (!ACCOUNT_ID_RE.test(accountId))
     throw new Error("Cloudflare Account ID 须为 32 位小写十六进制字符。");
@@ -90,6 +94,7 @@ export function buildDeploymentConfig(input) {
     workerName,
     ...(domain ? { domain } : {}),
     ...(pushService ? { pushService } : {}),
+    ...(gateway !== undefined ? { gateway } : {}),
   };
 }
 
@@ -112,6 +117,7 @@ export function patchWorkerConfig(workerConfig, deployment) {
   patched.previewUrls = false;
   patched.env = patched.env && typeof patched.env === "object" ? { ...patched.env } : {};
   delete patched.env.PUSH_SERVICE;
+  setGatewayBinding(patched, config.gateway);
   patched.env.DB = {
     type: "d1",
     name: config.workerName,
@@ -436,22 +442,56 @@ export async function downloadAndExtractRelease(versionArg, workDir, fetcher = f
   return { tag, extractDir };
 }
 
-function patchWorkerConfigFile(baseDir, deployment) {
-  const workerConfigPath = path.join(
-    baseDir,
-    ".cloudflare",
-    "output",
-    "v0",
-    "workers",
-    "default",
-    "worker.config.json",
-  );
+function setGatewayBinding(worker, enabled) {
+  if (enabled) worker.env.V2EX_EGRESS = { type: "vpc-network", networkId: "cf1:network" };
+  else delete worker.env.V2EX_EGRESS;
+}
+
+// Releases keep the compatible v0 layout for installed updaters. cf 1.x only accepts v1.
+const workerFile = path.join("workers", "default", "worker.config.json");
+export function preparePrebuilt(baseDir) {
+  const output = path.join(baseDir, ".cloudflare", "output");
+  const legacy = path.join(output, "v0");
+  const current = path.join(output, "v1");
+  if (!existsSync(current) && existsSync(path.join(legacy, workerFile))) renameSync(legacy, current);
+  if (!existsSync(path.join(current, workerFile)) || existsSync(legacy))
+    throw new Error("预构建目录缺失或存在多个版本，请重新解压安装包。");
+}
+
+function patchWorkerConfigFile(baseDir, deployment, fromSource = false) {
+  const workerConfigPath = path.join(baseDir, ".cloudflare", "output", "v1", workerFile);
   if (!existsSync(workerConfigPath)) {
     throw new Error(`未找到预构建配置：${workerConfigPath}`);
   }
   const current = JSON.parse(readFileSync(workerConfigPath, "utf8"));
-  const patched = patchWorkerConfig(current, deployment);
+  const patched = fromSource ? current : patchWorkerConfig(current, deployment);
+  if (fromSource && deployment.gateway !== undefined) setGatewayBinding(patched, deployment.gateway);
   writeFileSync(workerConfigPath, `${JSON.stringify(patched, null, 2)}\n`);
+}
+
+async function selectGateway(config, args, rl) {
+  const gateway = await chooseGateway(config, args, {
+    cf(command) {
+      const result = runCapture(cfBin, command, { env: { CLOUDFLARE_ACCOUNT_ID: config.accountId } });
+      return result.ok ? parseJsonOutput(result.stdout) : null;
+    },
+    ask: rl && process.stdin.isTTY ? prompt => rl.question(prompt) : null,
+    login: rl && !process.env.CLOUDFLARE_API_TOKEN ? () => ensureAuth(rl, true) : null,
+  });
+  console.log(gateway ? "V2EX 默认出口为 Cloudflare Gateway。" : "本次不绑定 Gateway，仍可在网页设置代理。");
+  return { ...config, gateway };
+}
+
+// Persist only a completed deployment. Never save authentication or billing data here.
+function rememberGateway(deployPath, config) {
+  if (config.gateway === undefined) return;
+  const local = JSON.parse(readFileSync(deployPath, "utf8"));
+  if (local.gateway === config.gateway) return;
+  const target = buildDeploymentConfig(local);
+  if (target.accountId !== config.accountId || target.workerName !== config.workerName || target.databaseId !== config.databaseId)
+    throw new Error("部署目标已更改，未保存此次 Gateway 选择。");
+  local.gateway = config.gateway;
+  writeFileSync(deployPath, `${JSON.stringify(local, null, 2)}\n`, { mode: 0o600 });
 }
 
 function checkPendingGatedMigrations(databaseId, accountId, migrationsDir) {
@@ -499,13 +539,13 @@ function readCliSession() {
   return { authenticated, valid: authenticated && identity.tokenValid === true };
 }
 
-export async function ensureAuth(rl) {
+export async function ensureAuth(rl, force = false) {
   if (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID) {
     console.log("检测到环境变量 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID，跳过浏览器登录。");
     return;
   }
   const session = readCliSession();
-  if (session.valid) {
+  if (session.valid && !force) {
     console.log("Cloudflare CLI 已登录。");
     return;
   }
@@ -528,7 +568,7 @@ export async function ensureAuth(rl) {
     console.log("在这台电脑上完成浏览器授权，页面会跳回 localhost。如果浏览器没有自动打开，请打开终端显示的链接。");
     loginArgs.push("--no-device");
   }
-  if (session.authenticated) loginArgs.push("--force");
+  if (force || session.authenticated) loginArgs.push("--force");
   runInteractive(cfBin, loginArgs);
   if (!readCliSession().valid) {
     throw new Error("未能确认 Cloudflare 授权。请运行 npx cf auth whoami 检查登录状态，再运行 npm run setup 重新授权。");
@@ -625,11 +665,13 @@ function askDatabaseId(rl) {
 }
 
 async function runSetup(args) {
+  gatewayOption(args);
   console.log("=== V2Echo Cloudflare 通知助手 · 首次部署向导 ===\n");
   console.log("准备好 Cloudflare 账号。本机部署时在这台电脑的浏览器授权，远程终端可选择用其他设备授权。");
   console.log("本机需要 Node.js 和 npm。在含有 package.json 的目录运行 npm install 即可安装部署工具。");
   console.log("标有默认值时可直接按回车。部署目录里的 docs/deployment.md 有每一步的填写说明。");
   if (args.includes("--help") || args.includes("-h")) {
+    printHelp();
     console.log("\n向导会依次选择账号、设置助手网址、创建或选择 D1 数据库、保存密钥，并在你确认后发布。");
     console.log("如果向导提示手动填写 Cloudflare Account ID，请从控制台复制。");
     printAccountIdHelp();
@@ -694,12 +736,9 @@ async function runSetup(args) {
     console.log("ADMIN_TOKEN 用来登录助手管理台，NOTIFIER_KEY 用来加密和解密已保存的凭据。");
     const uploadSecrets = await askYesNo(rl, "\n将这两个密钥随部署上传到自己的 Worker 吗？（首次部署请按回车）");
 
-    const hasPrebuilt = existsSync(
-      path.join(ROOT, ".cloudflare", "output", "v0", "workers", "default", "worker.config.json"),
-    );
     const hasSourceBuild = existsSync(path.join(ROOT, "vite.config.ts"));
     console.log(
-      hasPrebuilt && !hasSourceBuild
+      !hasSourceBuild
         ? "\n即将执行：应用 D1 迁移 → 写入部署配置 → 发布预构建 Worker。"
         : "\n即将执行：应用 D1 迁移 → 构建产物 → 部署 Worker。",
     );
@@ -711,21 +750,19 @@ async function runSetup(args) {
 
     const accountEnv = { CLOUDFLARE_ACCOUNT_ID: config.accountId };
     checkPendingGatedMigrations(config.databaseId, config.accountId);
+    if (!hasSourceBuild) preparePrebuilt(ROOT);
+    config = await selectGateway(config, args, rl);
     runInteractive(cfBin, ["d1", "migrations", "apply", config.databaseId], { env: accountEnv });
 
-    if (hasSourceBuild) {
-      runInteractive(npmBin, ["run", "build"]);
-    } else if (hasPrebuilt) {
-      patchWorkerConfigFile(ROOT, config);
-    } else {
-      throw new Error("当前目录既无预构建产物也无源码构建配置，请从 GitHub Releases 重新下载发布包。");
-    }
+    if (hasSourceBuild) runInteractive(npmBin, ["run", "build"]);
+    patchWorkerConfigFile(ROOT, config, hasSourceBuild);
 
     const deployArgs = ["deploy", "--prebuilt", "--mode", "production"];
     if (uploadSecrets) {
       deployArgs.push("--secrets-file", secretsPath);
     }
     runInteractive(cfBin, deployArgs, { env: accountEnv });
+    rememberGateway(deployPath, config);
 
     console.log("\n=== 部署完成 ===");
     console.log("接下来请完成网页端配置：");
@@ -753,6 +790,8 @@ function readLocalPackageVersion() {
 }
 
 async function runUpdate(args) {
+  if (args.includes("--help") || args.includes("-h")) return printHelp();
+  const requested = gatewayOption(args);
   checkNodeVersion();
   ensureCfInstalled();
 
@@ -762,7 +801,7 @@ async function runUpdate(args) {
       "未找到 deployment.local.json。首次部署请先运行 npm run setup；若已有部署，请切回原部署目录后再执行 npm run update。",
     );
   }
-  const config = buildDeploymentConfig(JSON.parse(readFileSync(deployPath, "utf8")));
+  let config = buildDeploymentConfig(JSON.parse(readFileSync(deployPath, "utf8")));
   const accountEnv = { CLOUDFLARE_ACCOUNT_ID: config.accountId };
   const fromSource = args.includes("--from-source");
   const versionArg = args.find((arg) => !arg.startsWith("-"));
@@ -777,40 +816,49 @@ async function runUpdate(args) {
     `更新方式：${fromSource ? "从本地源码重新构建后，" : "直接拉取官方预构建包，"}原地覆盖更新 Cloudflare 上已有同名 Worker（不会新建第二个 Worker，保留云端密钥、D1 数据与配对）。`,
   );
 
-  if (fromSource) {
-    if (!existsSync(path.join(ROOT, "vite.config.ts"))) {
-      throw new Error("当前目录不含源码构建文件，无法使用 --from-source；请直接运行 npm run update。");
-    }
-    checkPendingGatedMigrations(config.databaseId, config.accountId);
-    runInteractive(cfBin, ["d1", "migrations", "apply", config.databaseId], { env: accountEnv });
-    runInteractive(npmBin, ["run", "build"]);
-    runInteractive(cfBin, ["deploy", "--prebuilt", "--mode", "production"], { env: accountEnv });
-    console.log(`\n已在 Cloudflare 原地覆盖更新 Worker「${config.workerName}」（本地源码构建）。`);
-    return;
+  if (fromSource && !existsSync(path.join(ROOT, "vite.config.ts"))) {
+    throw new Error("当前目录不含源码构建文件，无法使用 --from-source；请直接运行 npm run update。");
   }
-
-  const workDir = mkdtempSync(path.join(tmpdir(), "v2echo-notifier-update-"));
+  const workDir = fromSource ? null : mkdtempSync(path.join(tmpdir(), "v2echo-notifier-update-"));
+  const rl = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
   try {
-    const { tag, extractDir } = await downloadAndExtractRelease(versionArg, workDir);
+    if (rl) await ensureAuth(rl);
+    const { tag, extractDir } = fromSource
+      ? { tag: "本地源码", extractDir: ROOT }
+      : await downloadAndExtractRelease(versionArg, workDir);
     const migrationsDir = path.join(extractDir, "migrations");
+    if (!fromSource) preparePrebuilt(extractDir);
     checkPendingGatedMigrations(config.databaseId, config.accountId, migrationsDir);
+    const manifest = path.join(extractDir, "release.json");
+    const supportsGateway = fromSource || (existsSync(manifest) &&
+      JSON.parse(readFileSync(manifest, "utf8")).supportsGateway === true);
+    if (supportsGateway) {
+      config = await selectGateway(config, args, rl);
+    } else if (requested ?? config.gateway) {
+      throw new Error("目标版本不支持 Gateway。请使用新版安装包，或明确指定 --skip-gateway。");
+    } else {
+      config.gateway = requested ?? config.gateway;
+    }
     runInteractive(
       cfBin,
       ["d1", "migrations", "apply", config.databaseId, "--dir", migrationsDir],
       { cwd: extractDir, env: accountEnv },
     );
-    patchWorkerConfigFile(extractDir, config);
-    console.log(
+    if (fromSource) runInteractive(npmBin, ["run", "build"]);
+    patchWorkerConfigFile(extractDir, config, fromSource);
+    if (!fromSource) console.log(
       `\n即将使用官方预构建包 ${tag}${localVersion ? `（当前目录包版本 v${localVersion}）` : ""} 原地覆盖部署 Worker「${config.workerName}」…`,
     );
     runInteractive(cfBin, ["deploy", "--prebuilt", "--mode", "production"], {
       cwd: extractDir,
       env: accountEnv,
     });
+    rememberGateway(deployPath, config);
     console.log(`\n已在 Cloudflare 原地覆盖更新 Worker「${config.workerName}」至 ${tag}。`);
     console.log("云端密钥（ADMIN_TOKEN / NOTIFIER_KEY）、D1 数据与设备配对均已保留；刷新管理台即可看到新版本。");
   } finally {
-    rmSync(workDir, { recursive: true, force: true });
+    rl?.close();
+    if (workDir) rmSync(workDir, { recursive: true, force: true });
   }
 }
 
@@ -820,7 +868,8 @@ function printHelp() {
       "  npm run setup                         交互式首次部署（登录 Cloudflare、创建/绑定 D1、生成密钥、建表并发布）\n" +
       "  npm run update                        从 GitHub Releases 下载最新预构建正式版、校验 SHA-256 并完成更新\n" +
       "  npm run update -- v1.0.0              更新或锁定到指定的官方发布版本\n" +
-      "  npm run update -- --from-source       在源码目录内从本地源码重新构建并发布（开发者用）\n",
+      "  npm run update -- --from-source       在源码目录内从本地源码重新构建并发布（开发者用）\n" +
+      "  setup / update 均可在 -- 后加 --gateway 重新检查并授权免费版，或 --skip-gateway 不绑定（不取消已有订阅）。\n",
   );
 }
 

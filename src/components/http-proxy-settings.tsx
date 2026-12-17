@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Globe, Plug, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, Copy, Globe, Plug, Trash2 } from 'lucide-react'
 import { performAction, useStore } from '@/lib/api'
 import type { HttpProxyTestResult } from '../../shared/proxy-types'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -9,6 +9,56 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
+
+const gatewayCommand = 'npm run update -- --gateway'
+
+function GatewayGuide() {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle')
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(gatewayCommand)
+      setCopyState('copied')
+      window.setTimeout(() => setCopyState('idle'), 2000)
+    } catch {
+      setCopyState('manual')
+    }
+  }
+
+  return (
+    <details className="group w-full border-t text-sm">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 pt-2 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <span>未接入 Cloudflare Gateway</span>
+        <span className="flex shrink-0 items-center gap-1 text-primary">
+          如何开启
+          <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
+        </span>
+      </summary>
+      <div className="space-y-2 pt-1 text-sm leading-relaxed">
+        <p>直连 V2EX 经常遇到 403 时，可在本机部署目录运行这条命令，尝试改用 Gateway。</p>
+        <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 ps-3">
+          <code className="min-w-0 font-mono text-xs break-words select-all">{gatewayCommand}</code>
+          <Button type="button" variant="ghost" className="min-h-11 shrink-0 px-3" onClick={() => void copy()}>
+            {copyState === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
+            <span aria-live="polite">{copyState === 'copied' ? '已复制' : '复制'}</span>
+          </Button>
+        </div>
+        {copyState === 'manual' && <p role="status">请选中上方命令手动复制。</p>}
+        <p className="text-muted-foreground">
+          按终端提示确认 Zero Trust 免费版并更新助手。若需添加支付方式，请前往
+          <a className="ms-1 inline-flex items-center gap-0.5 text-primary hover:underline"
+            href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
+            Cloudflare 控制台<ArrowUpRight className="size-3.5" aria-hidden />
+          </a>。如果部署目录里没有 <code>gateway.mjs</code>，请先按
+          <a className="mx-1 text-primary hover:underline" target="_blank" rel="noopener noreferrer"
+            href="https://github.com/wizcheu/v2echo-notifier-cf/blob/main/docs/deployment.md#cloudflare-gateway">
+            部署指南
+          </a>更新本机脚本。
+        </p>
+      </div>
+    </details>
+  )
+}
 
 export function HttpProxySettings() {
   const data = useStore((s) => s.proxy)!
@@ -74,14 +124,21 @@ export function HttpProxySettings() {
           </div>
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">当前网络出口</span>
-              <StatusBadge tone={data.enabled ? 'success' : 'neutral'}>
-                {data.enabled ? '代理已启用' : '直接连接'}
+              <span className="text-sm font-medium">V2EX 请求</span>
+              <StatusBadge tone={data.enabled || data.gateway_bound ? 'success' : 'neutral'}>
+                {data.enabled ? '自定义代理' : data.gateway_bound ? 'Cloudflare Gateway' : '直接连接'}
               </StatusBadge>
             </div>
-            <p className="truncate font-mono text-xs text-muted-foreground">
-              {data.address || '未配置代理，直接请求上游服务'}
-            </p>
+            {(data.enabled || data.gateway_bound) && (
+              <p className="text-xs text-muted-foreground">
+                {data.enabled ? '推送服务共用此代理' : '仅 V2EX 请求使用 Gateway'}
+              </p>
+            )}
+            {data.address && (
+              <p className="truncate font-mono text-xs text-muted-foreground" title={data.address}>
+                {!data.enabled && '已停用 · '}{data.address}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -138,6 +195,13 @@ export function HttpProxySettings() {
             </Button>
           )}
         </div>
+        {data.gateway_bound ? (
+          data.enabled && (
+            <p className="w-full border-t pt-3 text-sm text-muted-foreground">
+              停用代理后，V2EX 将通过 Cloudflare Gateway 连接。
+            </p>
+          )
+        ) : <GatewayGuide />}
       </div>
 
       {editing && (
@@ -272,7 +336,9 @@ export function HttpProxySettings() {
           if (!busy && !testing) setClearing(next)
         }}
         title="清除代理配置？"
-        desc="清除后将恢复直接连接，如需再次使用代理需要重新填写地址与鉴权信息。"
+        desc={data.gateway_bound
+          ? '清除后 V2EX 将通过 Cloudflare Gateway 连接。再次使用代理需重新填写配置。'
+          : '清除后将恢复直接连接，再次使用代理需重新填写配置。'}
         confirmText="确认清除"
         destructive
         isLoading={busy || testing}

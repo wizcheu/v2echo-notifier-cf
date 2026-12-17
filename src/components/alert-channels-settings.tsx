@@ -158,9 +158,16 @@ function ChannelCardShell({
   const badge = channelStatusBadge(configured, enabled)
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgba(15,21,25,0.04)] sm:p-5 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted/40 text-muted-foreground">
+          <div
+            className={cn(
+              'grid size-9 shrink-0 place-items-center rounded-xl border transition-colors',
+              configured && enabled
+                ? 'border-brand-border bg-brand-tint text-brand-ink'
+                : 'bg-muted/50 text-muted-foreground'
+            )}
+          >
             <Icon className="size-4" aria-hidden="true" />
           </div>
           <div className="min-w-0 space-y-0.5">
@@ -308,9 +315,16 @@ function ApnsAlertCard() {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 sm:p-5">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgba(15,21,25,0.04)] sm:p-5 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted/40 text-muted-foreground">
+        <div
+          className={cn(
+            'grid size-9 shrink-0 place-items-center rounded-xl border transition-colors',
+            ready
+              ? 'border-brand-border bg-brand-tint text-brand-ink'
+              : 'bg-muted/50 text-muted-foreground'
+          )}
+        >
           <Smartphone className="size-4" aria-hidden="true" />
         </div>
         <div className="min-w-0 space-y-0.5">

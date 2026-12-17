@@ -80,8 +80,8 @@ function currentHash() {
 
 function BrandLockup({ className }: { className?: string }) {
   return (
-    <div className={cn('flex items-center justify-center gap-2', className)}>
-      <BrandMark className="size-7" />
+    <div className={cn('flex items-center justify-center gap-3', className)}>
+      <BrandMark className="size-11" elevated />
       <span className="text-2xl font-semibold tracking-tight">V2Echo</span>
     </div>
   )
@@ -93,16 +93,24 @@ function Login() {
   const busy = useStore((s) => s.busy)
   const error = useStore((s) => s.error)
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10">
-      <BrandLockup className="mb-1" />
-      <Card className="animate-page-in w-full max-w-sm gap-4">
-        <CardHeader>
+    <main className="relative flex min-h-svh flex-col items-center justify-center gap-6 overflow-hidden bg-muted/35 p-6 md:p-10 dark:bg-background">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72 opacity-65"
+        style={{
+          background:
+            'radial-gradient(50% 60% at 50% 0%, var(--brand-tint), transparent 72%)',
+        }}
+      />
+      <BrandLockup className="relative" />
+      <Card className="animate-page-in relative w-full max-w-sm gap-4 border-border/85 shadow-[0_10px_32px_rgba(15,21,25,0.06),0_1px_3px_rgba(15,21,25,0.04)] dark:shadow-[0_14px_38px_rgba(0,0,0,0.45)]">
+        <CardHeader className="space-y-1">
           <CardTitle className="text-lg tracking-tight">登录通知助手</CardTitle>
           <CardDescription>输入部署时设置的 ADMIN_TOKEN。</CardDescription>
         </CardHeader>
         <CardContent>
           <form
-            className="grid gap-3"
+            className="grid gap-3.5"
             onSubmit={(event) => {
               event.preventDefault()
               if (input.trim().length >= 32) void login(input.trim())
@@ -117,6 +125,7 @@ function Login() {
                 autoFocus
                 readOnly={busy}
                 placeholder="输入管理密钥"
+                className="h-10 rounded-xl"
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
               />
@@ -129,7 +138,7 @@ function Login() {
             )}
             <Button
               type="submit"
-              className="mt-1 w-full"
+              className="mt-1 h-10 w-full rounded-xl disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none"
               disabled={busy || input.trim().length < 32}
             >
               {busy ? <Spinner className="size-4" /> : <LogIn />}
@@ -230,18 +239,18 @@ function HeaderUpdateCue({ release }: { release: VersionCheckResult }) {
           target="_blank"
           rel="noreferrer"
           aria-label={`有新版本 v${release.latest_version}，前往 GitHub 查看发行说明`}
-          className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-violet-300/90 bg-violet-100/75 ps-2.5 pe-2 text-xs font-medium text-violet-900 shadow-2xs transition-[background-color,border-color,transform] duration-150 hover:border-violet-400 hover:bg-violet-100 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-100 dark:hover:border-violet-400/65 dark:hover:bg-violet-500/30"
+          className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-brand-border bg-brand-tint ps-2.5 pe-2 text-xs font-medium text-brand-ink shadow-2xs transition-[background-color,border-color,transform] duration-150 hover:bg-brand-tint-strong active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <span className="relative flex size-2 shrink-0" aria-hidden="true">
-            <span className="absolute inline-flex size-full rounded-full bg-[#6C5CE7]/60 motion-safe:animate-ping dark:bg-[#A79BFA]/60" />
-            <span className="relative inline-flex size-2 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]" />
+            <span className="absolute inline-flex size-full rounded-full bg-primary/60 motion-safe:animate-ping" />
+            <span className="relative inline-flex size-2 rounded-full bg-primary" />
           </span>
           <span>有新版</span>
-          <span className="hidden rounded-full bg-violet-600/12 px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold text-violet-800 tabular-nums sm:inline-flex dark:bg-violet-300/15 dark:text-violet-100">
+          <span className="hidden rounded-full bg-primary/14 px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold text-brand-ink tabular-nums sm:inline-flex">
             v{release.latest_version}
           </span>
           <ArrowUpRight
-            className="size-3.5 shrink-0 text-violet-600 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 dark:text-violet-300"
+            className="size-3.5 shrink-0 text-brand-ink transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
             aria-hidden="true"
           />
         </a>
@@ -307,10 +316,7 @@ function Dashboard() {
                   {proxy && (
                     <Card>
                       <CardHeader>
-                        <CardTitle>网络代理</CardTitle>
-                        <CardDescription>
-                          可选；未配置时直接连接 V2EX 与推送服务。
-                        </CardDescription>
+                        <CardTitle>网络出口</CardTitle>
                       </CardHeader>
                       <CardContent>
                         <HttpProxySettings />

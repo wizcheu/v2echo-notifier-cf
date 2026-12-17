@@ -30,14 +30,15 @@ export default defineConfig(({ mode }) => ({
       APP_PAIR_RATE_LIMIT: bindings.rateLimit({ namespace: "4001", simple: { limit: 20, period: 60 } }),
       ADMIN_TOKEN: bindings.secret(),
       NOTIFIER_KEY: bindings.secret(),
-      // V2EX_GATEWAY=1 npm run build targets the existing private Worker
-      // with Gateway and legacy credential bindings. Keep public builds unchanged.
+      // The legacy private deployment still has these secrets. New installations use D1.
       ...(deployment && mode === "production" && process.env.V2EX_GATEWAY === "1"
         ? {
             V2EX_COOKIE: bindings.secret(),
             V2EX_PAT: bindings.secret(),
-            V2EX_EGRESS: bindings.vpcNetwork({ networkId: "cf1:network" }),
           }
+        : {}),
+      ...(deployment && mode === "production" && (deployment.gateway ?? process.env.V2EX_GATEWAY === "1")
+        ? { V2EX_EGRESS: bindings.vpcNetwork({ networkId: "cf1:network" }) }
         : {}),
     },
     triggers: [triggers.scheduled({ schedule: "* * * * *" })],

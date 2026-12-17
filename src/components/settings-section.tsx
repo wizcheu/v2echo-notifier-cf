@@ -16,7 +16,7 @@ export function SettingsSection({
   footer?: React.ReactNode
 }) {
   return (
-    <section className="flex flex-col lg:max-w-2xl">
+    <section className="flex flex-col lg:max-w-3xl">
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <h3 className="text-lg font-medium tracking-tight text-foreground">
@@ -51,7 +51,7 @@ export function SettingsRow({
   return (
     <div
       className={cn(
-        'flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5',
+        'flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgba(15,21,25,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-5 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]',
         wide && 'sm:flex-col sm:items-stretch'
       )}
     >

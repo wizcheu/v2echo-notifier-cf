@@ -23,29 +23,40 @@ export function MetricCard({
   const content = (
     <Card
       className={cn(
-        'gap-2 py-4 transition-[border-color,background-color] duration-150',
-        href && 'group hover:border-foreground/15 hover:bg-muted/30',
+        'gap-3 py-4 transition-[border-color,box-shadow,transform] duration-150',
+        href &&
+          'group hover:border-brand-border hover:shadow-xs active:scale-[0.99]',
         className
       )}
     >
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 px-6 pb-0">
-        <CardTitle className="text-sm font-medium text-muted-foreground">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 px-5 pb-0">
+        <CardTitle className="text-xs font-medium text-muted-foreground">
           {label}
         </CardTitle>
-        <div className="flex items-center gap-1 text-muted-foreground">
-          {Icon && <Icon className="size-4" aria-hidden="true" />}
+        <div className="flex items-center gap-1">
           {href && (
             <ArrowUpRight
-              className="size-3.5 -translate-x-0.5 opacity-0 transition-[transform,opacity] duration-150 group-hover:translate-x-0 group-hover:opacity-100"
+              className="size-3.5 -translate-x-0.5 text-brand-ink opacity-0 transition-[transform,opacity] duration-150 group-hover:translate-x-0 group-hover:opacity-100"
               aria-hidden="true"
             />
           )}
+          {Icon && (
+            <span
+              className={cn(
+                'grid size-7 place-items-center rounded-lg border border-transparent bg-muted/70 text-muted-foreground transition-colors duration-150',
+                href &&
+                  'group-hover:border-brand-border group-hover:bg-brand-tint group-hover:text-brand-ink'
+              )}
+            >
+              <Icon className="size-3.5" aria-hidden="true" />
+            </span>
+          )}
         </div>
       </CardHeader>
-      <CardContent className="px-6">
+      <CardContent className="px-5">
         <div
           className={cn(
-            'text-2xl font-bold tracking-tight tabular-nums',
+            'text-[26px] leading-tight font-bold tracking-tight tabular-nums',
             tone === 'danger' && 'text-destructive',
             tone === 'warning' && 'text-amber-600 dark:text-amber-400'
           )}
@@ -53,7 +64,7 @@ export function MetricCard({
           {value}
         </div>
         {hint && (
-          <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p>
+          <p className="mt-1.5 truncate text-xs text-muted-foreground">{hint}</p>
         )}
       </CardContent>
     </Card>
@@ -62,7 +73,7 @@ export function MetricCard({
   return href ? (
     <a
       href={`#${href}`}
-      className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="block rounded-2xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       {content}
     </a>

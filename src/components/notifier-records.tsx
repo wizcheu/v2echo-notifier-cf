@@ -17,7 +17,7 @@ import type {
   RecordsPage,
 } from '../../shared/contracts'
 import { EventDetailDialog, EventRow } from './notifier-event'
-import { stages, statuses } from './notifier-labels'
+import { shouldSuggestGateway, stages, statuses } from './notifier-labels'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
@@ -190,6 +190,7 @@ function CheckDetailDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const proxy = useStore((state) => state.proxy)
   if (!item) return null
   const source = sources[item.source] ?? item.source
   const { label, tone, isWatch } = checkOutcomeMeta(item)
@@ -210,6 +211,13 @@ function CheckDetailDialog({
           {item.detail && (
             <div className="rounded-lg border bg-muted/30 p-3.5 text-sm leading-relaxed">
               {item.detail}
+              {shouldSuggestGateway(proxy, item.detail) && (
+                <a href="#settings-advanced" onClick={() => onOpenChange(false)}
+                  className="mt-1 flex min-h-11 items-center gap-1 font-medium text-primary hover:underline">
+                  查看 Gateway 开启方法
+                  <ChevronRight className="size-4" aria-hidden />
+                </a>
+              )}
             </div>
           )}
           <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2 text-sm">
@@ -347,10 +355,6 @@ function RecordsView({ view }: { view: View }) {
   ]
 
   const title = view === 'checks' ? '检查日志' : '推送记录'
-  const description =
-    view === 'checks'
-      ? '定时与手动检查的执行结果'
-      : '推送通知的投递状态与回执'
   const checkErrorItems = data.notifier.check_errors.filter(
     (item) => item.count > 0
   )
@@ -369,7 +373,6 @@ function RecordsView({ view }: { view: View }) {
     <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <PageHeader
         title={title}
-        description={description}
         actions={
           <Button
             size="sm"
@@ -516,10 +519,12 @@ function RecordsView({ view }: { view: View }) {
                     key={pill.value}
                     type="button"
                     size="sm"
-                    variant={activePill ? 'secondary' : 'outline'}
+                    variant="outline"
                     className={cn(
                       'h-8 px-2.5 text-xs',
-                      !activePill && 'border-dashed text-muted-foreground'
+                      activePill
+                        ? 'border-brand-border bg-brand-tint text-brand-ink shadow-none hover:bg-brand-tint-strong hover:text-brand-ink'
+                        : 'border-dashed text-muted-foreground'
                     )}
                     onClick={() => {
                       setFilter(pill.value)
@@ -528,7 +533,12 @@ function RecordsView({ view }: { view: View }) {
                   >
                     {pill.label}
                     {pill.count !== null && pill.count > 0 && (
-                      <span className="ms-1 text-[11px] text-muted-foreground tabular-nums">
+                      <span
+                        className={cn(
+                          'ms-1 text-[11px] tabular-nums',
+                          activePill ? 'text-brand-ink/80' : 'text-muted-foreground'
+                        )}
+                      >
                         {format(pill.count)}
                       </span>
                     )}
@@ -607,7 +617,7 @@ function RecordsView({ view }: { view: View }) {
 
       <div
         aria-busy={loading}
-        className="overflow-hidden rounded-xl border bg-card"
+        className="overflow-hidden rounded-2xl border bg-card shadow-[0_1px_2px_rgba(15,21,25,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
       >
         {loading && !page ? (
           <TableSkeleton rows={7} withAvatar={view === 'deliveries'} />

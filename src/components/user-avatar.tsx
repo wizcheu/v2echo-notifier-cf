@@ -17,12 +17,22 @@ export function UserAvatar({
   return (
     <Avatar
       className={cn(
-        'size-8 rounded-lg ring-1 ring-black/[0.08] dark:ring-white/[0.1]',
+        'size-8 rounded-lg ring-1',
+        unconfigured
+          ? 'ring-black/[0.08] dark:ring-white/[0.1]'
+          : 'ring-brand-border/75',
         className
       )}
     >
       {src && <AvatarImage src={src} alt={name} />}
-      <AvatarFallback className="rounded-[inherit] text-xs font-medium text-muted-foreground">
+      <AvatarFallback
+        className={cn(
+          'rounded-[inherit] text-xs font-semibold',
+          unconfigured
+            ? 'text-muted-foreground'
+            : 'bg-brand-tint text-brand-ink'
+        )}
+      >
         {unconfigured ? (
           <UserRound className="size-4" aria-hidden="true" />
         ) : (

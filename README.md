@@ -34,6 +34,8 @@ npm run setup
 
 接下来按提示选择网址和数据库。向导会生成登录密码和加密密钥，请把 `private/secrets.env` 里的 `ADMIN_TOKEN` 与 `NOTIFIER_KEY` 备份到密码管理器，再确认发布。首次使用终端、想先预览向导（`npm run setup -- --help`），或拿不准某一步该填什么，可按分步指南操作。[首次部署分步指南](docs/deployment.md#首次部署分步指南)
 
+向导会检查 Zero Trust。已有有效订阅时自动接入 Gateway。若尚未开通，可输入 `y` 授权开通免费版，按回车跳过也能部署。参见 [Gateway 开通条件和费用](docs/deployment.md#cloudflare-gateway)。
+
 ## 首次配置
 
 打开终端输出的助手 HTTPS 地址：
@@ -50,15 +52,16 @@ npm run setup
 ```bash
 npm run update              # 更新到最新正式版
 npm run update -- v1.0.0    # 更新到指定版本
+npm run update -- --gateway # 重新检查 Zero Trust，按提示开通并接入 Gateway
 ```
 
 更新会自动校验 `SHA256SUMS.txt`、执行增量 D1 迁移并发布，保留云端密钥、数据与通知开关。
 
 ## 常见问题
 
-- **Cookie 和通知内容会经过 V2Echo 服务器吗？** Cookie / PAT 仅存在你自己的 D1 并直连 V2EX；推送标题与正文在你的 Worker 内按设备公钥加密后才经中转投递。
+- **Cookie 和通知内容会经过 V2Echo 服务器吗？** Cookie / PAT 加密保存在你自己的 D1，由你的 Worker 通过所选网络出口请求 V2EX。推送标题与正文在你的 Worker 内按设备公钥加密后才经中转投递。
 - **Cloudflare 免费额度够用吗？** 多数个人场景可用，默认北京时间 08:00–24:00 运行，可在 **设置 → 通知策略** 调大检查间隔。判定方法见 [免费额度评估](docs/deployment.md#如何判定免费额度是否足够)。
-- **检查日志出现红色「N 异常」怎么办？** 代表近 24 小时有检查失败或中断（非未读消息），可在 **检查日志** 筛选排查后点击 **清除红点**；若出口持续 403，可在 **设置 → 网络与诊断** 配置代理。
+- **检查日志出现红色「N 异常」怎么办？** 代表近 24 小时有检查失败或中断，可在 **检查日志** 筛选排查后点击 **清除红点**。直连 V2EX 持续出现 403 时，可在 **设置 → 网络与诊断 → 网络出口** 查看 Gateway 开启方法或配置代理。
 - **忘记 `ADMIN_TOKEN` 怎么办？** 可单独更换，不影响已有数据：
   ```bash
   npx cf workers secrets update ADMIN_TOKEN --worker <Worker名称> --type secret_text

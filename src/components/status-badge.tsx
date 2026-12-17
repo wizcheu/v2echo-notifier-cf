@@ -20,7 +20,7 @@ const tones: Record<StatusTone, string> = {
   info:
     'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300',
   brand:
-    'border-violet-300/80 bg-violet-100/70 text-violet-800 dark:border-violet-400/35 dark:bg-violet-500/20 dark:text-violet-200',
+    'border-brand-border bg-brand-tint text-brand-ink',
 }
 
 export function StatusBadge({

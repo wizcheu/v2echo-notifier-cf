@@ -43,7 +43,8 @@ npm run setup
 | Worker 名称 | 首次部署一个助手，按回车使用 `v2echo-notifier-cf`。如果同一账号已有另一个同名服务，输入一个独立名称，例如 `my-notifier`。 |
 | 自定义域名 | 直接按回车即可使用默认网址，形如 `https://<Worker 名称>.<账号子域名>.workers.dev`。已有托管在此账号的域名时，也可填纯域名，例如 `notifier.example.com`。[workers.dev 网址说明](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) |
 | D1 数据库 | 新助手按回车选 `1`，这一步会立即在该账号创建数据库。重装已有助手时，请先恢复原来的 `private/secrets.env`。同名库可直接确认复用，其他已有库选 `2`，从列表或控制台复制该库的 Database ID（带四个连字符的 UUID）。[打开 D1 数据库列表](https://dash.cloudflare.com/?to=/:account/workers/d1) |
-| 上传密钥、确认部署 | 向导将两个密钥保存在部署目录的 `private/secrets.env`。先备份到密码管理器，再按回车同意上传到自己的 Worker。核对显示的 Worker 名称和账号，最后按回车建表并发布。若在最后一问输入 `n`，本地配置和已经创建的 D1 会保留，下次可在原目录重跑向导。 |
+| 上传密钥、确认部署 | 向导将两个密钥保存在部署目录的 `private/secrets.env`。先备份到密码管理器，再按回车同意上传到自己的 Worker。核对显示的 Worker 名称和账号，按回车继续部署。若在确认部署时输入 `n`，本地配置和已创建的 D1 会保留，下次可在原目录重跑向导。 |
+| Zero Trust 免费版（可选） | 确认部署后，已有有效订阅的账号自动接入 Gateway。看到开通提示时，核对账号和费用，输入 `y` 授权开通，按回车跳过。无法确认订阅时，可按 `S` 跳过。[开通条件和费用](#cloudflare-gateway) |
 
 **看到「请粘贴 32 位帐户 ID（Account ID）」时**
 
@@ -67,6 +68,26 @@ npm run setup
 | 设备授权页提示 `Could not start device verification` | 按 `Ctrl+C` 退出这次等待。在本机部署时，可在同一目录运行 `npx cf auth login --no-device`，在这台电脑的浏览器确认授权。运行 `npx cf auth whoami`，确认 `authenticated` 和 `tokenValid` 都为 `true` 后重跑向导。通过 SSH 使用设备码时，重新选 `2` 获取新的链接和代码。 |
 | Cloudflare 提示注册 `workers.dev` 子域名 | 按页面或终端提示为自己的账号选一个可用名称。Worker 名称和这个子域名会一起组成助手的网址。[Cloudflare 子域名说明](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#configure-workersdev) |
 | Cloudflare 提示权限不足 | 在控制台核对当前账号能否管理 Workers 和 D1。若选错登录账号，在本机部署目录运行 `npx cf auth login --no-device --force`，用目标账号重新授权。重跑向导时，若询问是否沿用旧部署配置，输入 `n` 重新选择账号。 |
+
+## Cloudflare Gateway
+
+在 **设置 → 网络与诊断 → 网络出口** 查看 V2EX 请求实际使用的出口。启用的自定义代理优先，其次是 Gateway，均未配置时直连。Gateway 仅用于 V2EX，仍可能遇到 403。
+
+安装和更新共用同一套向导。脚本先读取目标账号的订阅，已有有效套餐时直接复用。若尚未开通，脚本会核对免费套餐价格，只有在交互式终端输入 `y` 或 `yes` 才提交一次开通请求。按回车跳过，成功部署后会在本机 `deployment.local.json` 记住选择。后续普通更新沿用该选择。
+
+- **开通条件** 需要经过验证的邮箱、已保存的支付方式和账单权限。旧的 CLI 授权可能需要按 `L` 重新登录。若提示无法确认开通结果，先在控制台核对所选账号的 Zero Trust 订阅，按回车重新检查、`S` 跳过或 `Q` 取消部署。已开通的订阅会保留。[Cloudflare 授权说明](https://developers.cloudflare.com/changelog/post/2026-11-25-activate-pay-as-you-go-cli-mcp/)
+- **费用** 脚本只申请按月续订的 `TEAMS_FREE`，每月 0 美元，最多 50 名用户。Workers VPC 公测期间免费。其他计量服务超过免费额度可能收费，具体以账号套餐为准。[Workers VPC 价格](https://developers.cloudflare.com/workers-vpc/platform/pricing/)
+- **旧版部署目录** 如果预构建包的 `self-host.mjs` 旁没有 `gateway.mjs`，请把[新版预构建包](https://github.com/wizcheu/v2echo-notifier-cf/releases/latest)解压到新目录，复制原来的 `deployment.local.json` 和 `private/secrets.env`，在新目录运行 `npm install`。普通更新只更新云端 Worker，无法替换本机旧脚本。
+
+跳过后需要启用，或希望停止使用 Gateway 时，在部署目录运行相应命令。
+
+```bash
+npm run update -- --gateway                # 重新检查并提示授权
+npm run update -- --skip-gateway           # 移除绑定，保留 Cloudflare 订阅
+npm run update -- --from-source --gateway  # 仅源码目录可用
+```
+
+`npm run setup` 也支持 `--gateway` 和 `--skip-gateway`。非交互更新不会创建订阅。账单授权只在本机完成，管理网页仅显示 Worker 是否绑定了 Gateway。
 
 ## 手动分步部署（源码 / CI）
 

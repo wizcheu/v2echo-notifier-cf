@@ -49,6 +49,7 @@ type ChannelItem = {
   id: string
   name: string
   href: string
+  icon: typeof Mail
   last: number
   errors: number
   enabled: boolean
@@ -133,6 +134,7 @@ export default function Notifier() {
       id: 'scan',
       name: '个人消息',
       href: 'checks-scan',
+      icon: Mail,
       detail: paired ? '未读扫描已配对' : '等待配对 App',
       last: s.last_scan,
       errors: checkErrors.scan,
@@ -142,6 +144,7 @@ export default function Notifier() {
       id: 'following',
       name: '关注成员',
       href: 'checks-following',
+      icon: Users,
       detail: !watchConfig
         ? '等待规则同步'
         : !watchConfig.following.enabled
@@ -158,6 +161,7 @@ export default function Notifier() {
       id: 'topics',
       name: '关注帖子',
       href: 'checks-topics',
+      icon: Bookmark,
       detail: watchConfig
         ? activeTopics > 0
           ? !watchCapable
@@ -228,7 +232,6 @@ export default function Notifier() {
             </StatusBadge>
           </span>
         }
-        description="账号运行状态、近 7 天调用趋势与最近通知。"
         actions={
           <>
             {canToggleService && !needsSetup && (
@@ -395,9 +398,9 @@ export default function Notifier() {
             <div>
               <CardTitle>近 7 天运行趋势</CardTitle>
               <CardDescription className="mt-1 tabular-nums">
-                今日调用 {format(todayInvocations)} 次
+                今日 {format(todayInvocations)} 次
                 {quotaPct > 0
-                  ? `（占日额度 ${quotaPct < 1 ? quotaPct.toFixed(1) : Math.round(quotaPct)}%）`
+                  ? ` · 日额度 ${quotaPct < 1 ? quotaPct.toFixed(1) : Math.round(quotaPct)}%`
                   : ''}
               </CardDescription>
             </div>
@@ -413,6 +416,26 @@ export default function Notifier() {
               <div className="h-[236px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} barCategoryGap="24%">
+                    <defs>
+                      <linearGradient
+                        id="v2echo-bar-gradient"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stopColor="var(--primary)"
+                          stopOpacity={0.96}
+                        />
+                        <stop
+                          offset="100%"
+                          stopColor="var(--primary)"
+                          stopOpacity={0.56}
+                        />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid
                       vertical={false}
                       strokeDasharray="3 3"
@@ -433,14 +456,14 @@ export default function Notifier() {
                       tickFormatter={(value: number) => format(value)}
                     />
                     <Tooltip
-                      cursor={{ fill: 'var(--muted)', opacity: 0.45 }}
+                      cursor={{ fill: 'var(--brand-tint)', radius: 6 }}
                       contentStyle={{
-                        borderRadius: 8,
+                        borderRadius: 10,
                         border: '1px solid var(--border)',
                         background: 'var(--popover)',
                         color: 'var(--popover-foreground)',
                         fontSize: 12,
-                        boxShadow: '0 4px 12px rgb(0 0 0 / 0.08)',
+                        boxShadow: '0 8px 24px rgb(0 0 0 / 0.10)',
                       }}
                       formatter={(value) => [
                         `${format(Number(value))} 次`,
@@ -450,10 +473,9 @@ export default function Notifier() {
                     />
                     <Bar
                       dataKey="invocations"
-                      maxBarSize={44}
-                      fill="currentColor"
-                      radius={[5, 5, 0, 0]}
-                      className="fill-primary"
+                      maxBarSize={42}
+                      fill="url(#v2echo-bar-gradient)"
+                      radius={[6, 6, 0, 0]}
                     />
                   </BarChart>
                 </ResponsiveContainer>
@@ -468,14 +490,7 @@ export default function Notifier() {
 
         <Card className="gap-4 py-5 lg:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-            <div>
-              <CardTitle>最近通知</CardTitle>
-              <CardDescription className="mt-1">
-                {recent.length
-                  ? `近 ${recent.length} 条推送投递动态`
-                  : '暂无推送投递动态'}
-              </CardDescription>
-            </div>
+            <CardTitle>最近通知</CardTitle>
             <Button variant="ghost" size="sm" asChild className="shrink-0">
               <a href="#notifications" className="text-muted-foreground">
                 全部
@@ -494,7 +509,7 @@ export default function Notifier() {
                     onClick={() => setSelectedEvent(event)}
                     className="group flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-start transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <div className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted/40 text-muted-foreground transition-colors group-hover:bg-background">
+                    <div className="grid size-8 shrink-0 place-items-center rounded-lg border bg-muted/40 text-muted-foreground transition-colors group-hover:border-brand-border group-hover:bg-brand-tint group-hover:text-brand-ink">
                       <EventTypeIcon type={event.type} className="size-3.5" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -536,14 +551,20 @@ export default function Notifier() {
         <div className="grid divide-y md:grid-cols-3 md:divide-x md:divide-y-0">
           {channels.map((channel) => {
             const state = channelState(channel)
+            const ChannelIcon = channel.icon
             return (
               <a
                 key={channel.id}
                 href={`#${channel.href}`}
-                className="group flex flex-col gap-1.5 px-6 py-4 transition-colors hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none"
+                className="group flex flex-col gap-2 px-6 py-4 transition-colors hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium">{channel.name}</span>
+                  <span className="inline-flex items-center gap-2 text-sm font-medium">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-md border bg-muted/40 text-muted-foreground transition-colors group-hover:border-brand-border group-hover:bg-brand-tint group-hover:text-brand-ink">
+                      <ChannelIcon className="size-3.5" aria-hidden="true" />
+                    </span>
+                    {channel.name}
+                  </span>
                   <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">

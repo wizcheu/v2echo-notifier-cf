@@ -31,6 +31,9 @@ export function sanitizeReleaseWorkerConfig(config) {
   sanitized.previewUrls = false;
   if (sanitized.env && typeof sanitized.env === "object") {
     delete sanitized.env.PUSH_SERVICE;
+    delete sanitized.env.V2EX_EGRESS;
+    delete sanitized.env.V2EX_COOKIE;
+    delete sanitized.env.V2EX_PAT;
     if (sanitized.env.DB && typeof sanitized.env.DB === "object") {
       sanitized.env.DB.name = "v2echo-notifier-cf";
       sanitized.env.DB.id = PLACEHOLDER_DB_ID;
@@ -48,6 +51,9 @@ export function assertCleanReleaseWorkerConfig(config) {
   }
   if (config.env?.PUSH_SERVICE !== undefined) {
     throw new Error("发布产物中不得包含 PUSH_SERVICE 内部绑定。");
+  }
+  if (["V2EX_EGRESS", "V2EX_COOKIE", "V2EX_PAT"].some(key => config.env?.[key] !== undefined)) {
+    throw new Error("发布产物中不得预设 Gateway 或旧版 V2EX 密钥绑定。");
   }
   if (config.env?.DB?.id !== PLACEHOLDER_DB_ID) {
     throw new Error("发布产物的 DB.id 须为占位 UUID，请使用 RELEASE_BUILD=1 构建。");
@@ -75,7 +81,7 @@ export function packRelease({ rootDir = ROOT, outDir = path.join(ROOT, "dist-rel
     throw new Error("无法确定固定 cf CLI 版本号。");
   }
 
-  const buildRootDir = path.join(rootDir, ".cloudflare", "output", "v0");
+  const buildRootDir = path.join(rootDir, ".cloudflare", "output", "v1");
   const rootConfigPath = path.join(buildRootDir, "config.json");
   const buildWorkerDir = path.join(buildRootDir, "workers", "default");
   const workerConfigPath = path.join(buildWorkerDir, "worker.config.json");
@@ -102,7 +108,10 @@ export function packRelease({ rootDir = ROOT, outDir = path.join(ROOT, "dist-rel
   mkdirSync(outDir, { recursive: true });
   mkdirSync(path.join(stageDir, ".cloudflare", "output", "v0", "workers", "default"), { recursive: true });
 
-  cpSync(rootConfigPath, path.join(stageDir, ".cloudflare", "output", "v0", "config.json"));
+  // Older installed updaters only open v0. Its schema rejects v1 producer metadata.
+  const rootConfig = JSON.parse(readFileSync(rootConfigPath, "utf8"));
+  delete rootConfig.producer;
+  writeFileSync(path.join(stageDir, ".cloudflare", "output", "v0", "config.json"), JSON.stringify(rootConfig));
   cpSync(
     path.join(buildWorkerDir, "bundle"),
     path.join(stageDir, ".cloudflare", "output", "v0", "workers", "default", "bundle"),
@@ -124,6 +133,7 @@ export function packRelease({ rootDir = ROOT, outDir = path.join(ROOT, "dist-rel
   }
 
   cpSync(path.join(rootDir, "scripts", "self-host.mjs"), path.join(stageDir, "self-host.mjs"));
+  cpSync(path.join(rootDir, "scripts", "gateway.mjs"), path.join(stageDir, "gateway.mjs"));
   cpSync(path.join(rootDir, ".nvmrc"), path.join(stageDir, ".nvmrc"));
   cpSync(path.join(rootDir, "deployment.example.json"), path.join(stageDir, "deployment.example.json"));
   cpSync(path.join(rootDir, "README.md"), path.join(stageDir, "README.md"));
@@ -149,6 +159,7 @@ export function packRelease({ rootDir = ROOT, outDir = path.join(ROOT, "dist-rel
   writeFileSync(path.join(stageDir, "package.json"), `${JSON.stringify(runtimePkg, null, 2)}\n`);
 
   const releaseMeta = {
+    supportsGateway: true,
     version: resolvedVersion,
     tag,
     cfVersion,

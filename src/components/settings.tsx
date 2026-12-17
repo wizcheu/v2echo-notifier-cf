@@ -196,11 +196,7 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
 
   return (
     <div className="flex flex-1 flex-col gap-4 sm:gap-6">
-      <PageHeader
-        title="设置"
-        description="管理通知策略、账号凭据、接收设备与系统设置。"
-        separator
-      />
+      <PageHeader title="设置" separator />
 
       <div className="flex flex-1 flex-col gap-6 lg:flex-row lg:gap-10">
         <aside className="lg:sticky lg:top-20 lg:w-48 lg:shrink-0 lg:self-start">
@@ -220,7 +216,7 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                       <span>{item.label}</span>
                       {item.value === 'advanced' && hasUpdate && (
                         <span
-                          className="size-1.5 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]"
+                          className="size-1.5 rounded-full bg-primary"
                           aria-hidden="true"
                         />
                       )}
@@ -245,9 +241,9 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                   onClick={() => changeTab(item.value)}
                   className={cn(
                     buttonVariants({ variant: 'ghost', size: 'sm' }),
-                    'h-9 justify-start gap-2.5 px-3 font-medium',
+                    'h-9 justify-start gap-2.5 rounded-lg px-3 font-medium',
                     active
-                      ? 'bg-accent text-foreground hover:bg-accent'
+                      ? 'bg-brand-tint text-brand-ink hover:bg-brand-tint-strong hover:text-brand-ink'
                       : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
                   )}
                 >
@@ -257,7 +253,7 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                     <span
                       title="有可用新版本"
                       aria-label="有可用新版本"
-                      className="ms-auto size-2 shrink-0 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]"
+                      className="ms-auto size-2 shrink-0 rounded-full bg-primary"
                     />
                   )}
                 </button>
@@ -291,7 +287,7 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                   title="检查时段与频率"
                   description="设置每日北京时间运行时段与常规检查间隔。"
                 >
-                  <div className="overflow-hidden rounded-xl border bg-card">
+                  <div className="overflow-hidden rounded-2xl border bg-card shadow-[0_1px_2px_rgba(15,21,25,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
                     <CheckSchedule
                       draft={scheduleDraft}
                       onChange={setScheduleDraft}
@@ -340,7 +336,7 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                   title="测试推送"
                   description="发送模拟通知验证 APNs 推送链路。"
                 >
-                  <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:p-5">
+                  <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgba(15,21,25,0.04)] sm:p-5 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <Select
                         value={testKind}
@@ -569,7 +565,7 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
                   description="在 V2Echo App 的「通知设置 → 个人提醒」中扫描下方二维码。"
                 >
                   {s.binding_id && !pairingInvalid ? (
-                    <div className="rounded-xl border bg-card p-4 sm:p-5">
+                    <div className="rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgba(15,21,25,0.04)] sm:p-5 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
                       <Collapsible open={pairOpen} onOpenChange={setPairOpen}>
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="space-y-0.5">
@@ -609,10 +605,7 @@ export function Settings({ releaseCheck }: { releaseCheck: ReleaseCheckState }) 
 
             {tab === 'advanced' && (
               <>
-                <SettingsSection
-                  title="网络代理"
-                  description="全局生效，V2EX 与推送服务共用此出口。"
-                >
+                <SettingsSection title="网络出口">
                   <HttpProxySettings />
                 </SettingsSection>
                 <SettingsSection
@@ -664,7 +657,7 @@ function NotificationServiceSwitch() {
 function TransferPairing({ onPaired }: { onPaired: () => void }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="rounded-xl border bg-card p-4 sm:p-5">
+    <div className="rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgba(15,21,25,0.04)] sm:p-5 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">

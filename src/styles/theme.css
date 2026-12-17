@@ -1,69 +1,128 @@
+/*
+ * V2Echo Design Tokens — aligned with iOS App (ThemeColors.kt & assets/brand/theme-tokens.json).
+ * Default preset: violet (品牌紫). All 15 official presets supported in light and dark appearance.
+ */
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0.01 256);
-  --input: oklch(0.922 0.01 256);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --background: #ffffff;
+  --foreground: #23272e;
+  --card: #ffffff;
+  --card-foreground: #23272e;
+  --popover: #ffffff;
+  --popover-foreground: #23272e;
+  --primary: #6c5ce7;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #23272e;
+  --muted: #f5f6f8;
+  --muted-foreground: #5c626a;
+  --accent: #f3f4f6;
+  --accent-foreground: #23272e;
+  --destructive: #dc4433;
+  --border: #e3e4e6;
+  --input: #dfe1e5;
+  --ring: #6c5ce7;
 
-  --sidebar: oklch(0.978 0.004 258);
-  --sidebar-foreground: var(--foreground);
+  --brand-ink: #4437a8;
+  --brand-tint: #6c5ce71a;
+  --brand-tint-strong: #6c5ce726;
+  --brand-border: #6c5ce738;
+  --brand-shadow: #6c5ce7;
+
+  --chart-1: var(--primary);
+  --chart-2: #268777;
+  --chart-3: #3b76de;
+  --chart-4: #d17a3d;
+  --chart-5: #c75b91;
+
+  --sidebar: #f6f7f9;
+  --sidebar-foreground: #23272e;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.935 0.008 258);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--border);
+  --sidebar-accent: #ecedf1;
+  --sidebar-accent-foreground: #23272e;
+  --sidebar-border: #e5e7eb;
   --sidebar-ring: var(--ring);
+
+  /* 15 official iOS theme preset swatches (light appearance) */
+  --swatch-violet: #6c5ce7;
+  --swatch-ocean: #6399f6;
+  --swatch-forest: #28704b;
+  --swatch-paper: #db7f7c;
+  --swatch-graphite: #f4cc6c;
+  --swatch-scarlet: #c94f55;
+  --swatch-tangerine: #d17a3d;
+  --swatch-lime: #718c3a;
+  --swatch-jade: #268777;
+  --swatch-cyan: #2688a6;
+  --swatch-indigo: #4c60b9;
+  --swatch-iris: #9463bd;
+  --swatch-sakura: #c75b91;
+  --swatch-cocoa: #956b50;
+  --swatch-slate: #637180;
 }
 
 .dark {
-  --background: oklch(0.145 0.03 264);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.172 0.032 262);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.036 262);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.255 0.034 261);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.255 0.034 261);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.255 0.034 261);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.112 0.028 264);
-  --sidebar-accent: oklch(0.22 0.032 262);
+  --background: #0f1519;
+  --foreground: #e9f1f4;
+  --card: #161f24;
+  --card-foreground: #e9f1f4;
+  --popover: #1c272e;
+  --popover-foreground: #e9f1f4;
+  --primary: #a79bfa;
+  --primary-foreground: #241a50;
+  --secondary: #202d35;
+  --secondary-foreground: #e9f1f4;
+  --muted: #1b262c;
+  --muted-foreground: #9fb4bc;
+  --accent: #223038;
+  --accent-foreground: #e9f1f4;
+  --destructive: #f06558;
+  --border: #24343b;
+  --input: #2b3e47;
+  --ring: #a79bfa;
+
+  --brand-ink: #d5cefc;
+  --brand-tint: #a79bfa29;
+  --brand-tint-strong: #a79bfa38;
+  --brand-border: #a79bfa44;
+  --brand-shadow: #a79bfa;
+
+  --chart-1: var(--primary);
+  --chart-2: #7ac9b5;
+  --chart-3: #7bc0f0;
+  --chart-4: #f2af77;
+  --chart-5: #eca0c4;
+
+  --sidebar: #0b1014;
+  --sidebar-foreground: #e9f1f4;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: #1a252c;
+  --sidebar-accent-foreground: #e9f1f4;
+  --sidebar-border: #1e2c33;
+  --sidebar-ring: var(--ring);
+
+  /* 15 official iOS theme preset swatches (dark appearance) */
+  --swatch-violet: #a79bfa;
+  --swatch-ocean: #6399f6;
+  --swatch-forest: #91cba6;
+  --swatch-paper: #db7f7c;
+  --swatch-graphite: #f4cc6c;
+  --swatch-scarlet: #f09296;
+  --swatch-tangerine: #f2af77;
+  --swatch-lime: #b7cf83;
+  --swatch-jade: #7ac9b5;
+  --swatch-cyan: #7bcbdd;
+  --swatch-indigo: #9daef2;
+  --swatch-iris: #c7a0e6;
+  --swatch-sakura: #eca0c4;
+  --swatch-cocoa: #d4ad8f;
+  --swatch-slate: #b3c0cd;
 }
 
 @theme inline {
-  --font-inter: 'Inter', 'sans-serif';
+  --font-inter: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif;
   --font-manrope: 'Manrope', 'sans-serif';
 
   --radius-sm: calc(var(--radius) - 4px);
@@ -88,6 +147,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-tint-strong: var(--brand-tint-strong);
+  --color-brand-border: var(--brand-border);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -103,82 +166,297 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* Optional accent themes. Neutral keeps the shadcn-admin defaults above. */
-:root {
-  --swatch-neutral: oklch(0.208 0.042 265.755);
-  --swatch-blue: oklch(0.5 0.08 245);
-  --swatch-green: oklch(0.5 0.06 155);
-  --swatch-rose: oklch(0.5 0.08 15);
-  --swatch-orange: oklch(0.78 0.07 65);
-  --swatch-violet: oklch(0.5 0.075 295);
+/* 15 official iOS presets — Light overrides (violet uses :root defaults above) */
+:root[data-accent='ocean'] {
+  --primary: #6399f6;
+  --primary-foreground: #0f1b2e;
+  --ring: #6399f6;
+  --brand-ink: #355894;
+  --brand-tint: #6399f61c;
+  --brand-tint-strong: #6399f629;
+  --brand-border: #6399f642;
+  --brand-shadow: #6399f6;
+}
+.dark[data-accent='ocean'] {
+  --primary: #6399f6;
+  --primary-foreground: #0f1b2e;
+  --ring: #6399f6;
+  --brand-ink: #8cb4f8;
+  --brand-tint: #6399f629;
+  --brand-tint-strong: #6399f63a;
+  --brand-border: #6399f648;
+  --brand-shadow: #6399f6;
 }
 
-:root[data-accent='blue'] {
-  --primary: oklch(0.5 0.08 245);
-  --primary-foreground: oklch(0.985 0.003 247.858);
-  --ring: oklch(0.56 0.1 245);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
+:root[data-accent='forest'] {
+  --primary: #28704b;
+  --primary-foreground: #ffffff;
+  --ring: #28704b;
+  --brand-ink: #225e3f;
+  --brand-tint: #28704b18;
+  --brand-tint-strong: #28704b24;
+  --brand-border: #28704b38;
+  --brand-shadow: #28704b;
+}
+.dark[data-accent='forest'] {
+  --primary: #91cba6;
+  --primary-foreground: #12241a;
+  --ring: #91cba6;
+  --brand-ink: #9bd0ae;
+  --brand-tint: #91cba626;
+  --brand-tint-strong: #91cba636;
+  --brand-border: #91cba642;
+  --brand-shadow: #91cba6;
 }
 
-.dark[data-accent='blue'] {
-  --primary: oklch(0.78 0.045 245);
-  --primary-foreground: oklch(0.25 0.02 245);
-  --ring: oklch(0.6 0.07 245);
+:root[data-accent='paper'] {
+  --primary: #db7f7c;
+  --primary-foreground: #2a1414;
+  --ring: #db7f7c;
+  --brand-ink: #8e4e4c;
+  --brand-tint: #db7f7c1c;
+  --brand-tint-strong: #db7f7c29;
+  --brand-border: #db7f7c42;
+  --brand-shadow: #db7f7c;
+}
+.dark[data-accent='paper'] {
+  --primary: #db7f7c;
+  --primary-foreground: #2a1414;
+  --ring: #db7f7c;
+  --brand-ink: #e59c9a;
+  --brand-tint: #db7f7c29;
+  --brand-tint-strong: #db7f7c38;
+  --brand-border: #db7f7c48;
+  --brand-shadow: #db7f7c;
 }
 
-:root[data-accent='green'] {
-  --primary: oklch(0.5 0.06 155);
-  --primary-foreground: oklch(0.985 0.003 155);
-  --ring: oklch(0.56 0.08 155);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
+:root[data-accent='graphite'] {
+  --primary: #f4cc6c;
+  --primary-foreground: #281f08;
+  --ring: #d6a73b;
+  --brand-ink: #78602c;
+  --brand-tint: #f4cc6c26;
+  --brand-tint-strong: #f4cc6c38;
+  --brand-border: #d6a73b4a;
+  --brand-shadow: #e0b34c;
+}
+.dark[data-accent='graphite'] {
+  --primary: #f4cc6c;
+  --primary-foreground: #281f08;
+  --ring: #f4cc6c;
+  --brand-ink: #f4cc6c;
+  --brand-tint: #f4cc6c26;
+  --brand-tint-strong: #f4cc6c36;
+  --brand-border: #f4cc6c42;
+  --brand-shadow: #f4cc6c;
 }
 
-.dark[data-accent='green'] {
-  --primary: oklch(0.78 0.04 155);
-  --primary-foreground: oklch(0.24 0.02 155);
-  --ring: oklch(0.6 0.06 155);
+:root[data-accent='scarlet'] {
+  --primary: #c94f55;
+  --primary-foreground: #ffffff;
+  --ring: #c94f55;
+  --brand-ink: #9e3a40;
+  --brand-tint: #c94f551a;
+  --brand-tint-strong: #c94f5526;
+  --brand-border: #c94f553b;
+  --brand-shadow: #c94f55;
+}
+.dark[data-accent='scarlet'] {
+  --primary: #f09296;
+  --primary-foreground: #2d1417;
+  --ring: #f09296;
+  --brand-ink: #f29ea2;
+  --brand-tint: #f0929629;
+  --brand-tint-strong: #f0929638;
+  --brand-border: #f0929644;
+  --brand-shadow: #f09296;
 }
 
-:root[data-accent='rose'] {
-  --primary: oklch(0.5 0.08 15);
-  --primary-foreground: oklch(0.985 0.003 15);
-  --ring: oklch(0.56 0.1 15);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
+:root[data-accent='tangerine'] {
+  --primary: #d17a3d;
+  --primary-foreground: #241307;
+  --ring: #d17a3d;
+  --brand-ink: #8f4f23;
+  --brand-tint: #d17a3d1c;
+  --brand-tint-strong: #d17a3d28;
+  --brand-border: #d17a3d40;
+  --brand-shadow: #d17a3d;
+}
+.dark[data-accent='tangerine'] {
+  --primary: #f2af77;
+  --primary-foreground: #2a180a;
+  --ring: #f2af77;
+  --brand-ink: #f4ba89;
+  --brand-tint: #f2af7729;
+  --brand-tint-strong: #f2af7738;
+  --brand-border: #f2af7744;
+  --brand-shadow: #f2af77;
 }
 
-.dark[data-accent='rose'] {
-  --primary: oklch(0.78 0.045 15);
-  --primary-foreground: oklch(0.24 0.02 15);
-  --ring: oklch(0.6 0.07 15);
+:root[data-accent='lime'] {
+  --primary: #718c3a;
+  --primary-foreground: #ffffff;
+  --ring: #718c3a;
+  --brand-ink: #536829;
+  --brand-tint: #718c3a1a;
+  --brand-tint-strong: #718c3a26;
+  --brand-border: #718c3a3b;
+  --brand-shadow: #718c3a;
+}
+.dark[data-accent='lime'] {
+  --primary: #b7cf83;
+  --primary-foreground: #1c240e;
+  --ring: #b7cf83;
+  --brand-ink: #c1d691;
+  --brand-tint: #b7cf8326;
+  --brand-tint-strong: #b7cf8336;
+  --brand-border: #b7cf8342;
+  --brand-shadow: #b7cf83;
 }
 
-:root[data-accent='orange'] {
-  --primary: oklch(0.78 0.07 65);
-  --primary-foreground: oklch(0.28 0.03 65);
-  --ring: oklch(0.7 0.09 65);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
+:root[data-accent='jade'] {
+  --primary: #268777;
+  --primary-foreground: #ffffff;
+  --ring: #268777;
+  --brand-ink: #1d6b5e;
+  --brand-tint: #2687771a;
+  --brand-tint-strong: #26877726;
+  --brand-border: #2687773b;
+  --brand-shadow: #268777;
+}
+.dark[data-accent='jade'] {
+  --primary: #7ac9b5;
+  --primary-foreground: #0f2520;
+  --ring: #7ac9b5;
+  --brand-ink: #88d0be;
+  --brand-tint: #7ac9b526;
+  --brand-tint-strong: #7ac9b536;
+  --brand-border: #7ac9b542;
+  --brand-shadow: #7ac9b5;
 }
 
-.dark[data-accent='orange'] {
-  --primary: oklch(0.84 0.055 65);
-  --primary-foreground: oklch(0.3 0.03 65);
-  --ring: oklch(0.78 0.07 65);
+:root[data-accent='cyan'] {
+  --primary: #2688a6;
+  --primary-foreground: #ffffff;
+  --ring: #2688a6;
+  --brand-ink: #1c6880;
+  --brand-tint: #2688a61a;
+  --brand-tint-strong: #2688a626;
+  --brand-border: #2688a63b;
+  --brand-shadow: #2688a6;
+}
+.dark[data-accent='cyan'] {
+  --primary: #7bcbdd;
+  --primary-foreground: #0e2329;
+  --ring: #7bcbdd;
+  --brand-ink: #8bd2e2;
+  --brand-tint: #7bcbdd26;
+  --brand-tint-strong: #7bcbdd36;
+  --brand-border: #7bcbdd42;
+  --brand-shadow: #7bcbdd;
 }
 
-:root[data-accent='violet'] {
-  --primary: oklch(0.5 0.075 295);
-  --primary-foreground: oklch(0.985 0.003 295);
-  --ring: oklch(0.56 0.095 295);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
+:root[data-accent='indigo'] {
+  --primary: #4c60b9;
+  --primary-foreground: #ffffff;
+  --ring: #4c60b9;
+  --brand-ink: #3d4ea0;
+  --brand-tint: #4c60b91a;
+  --brand-tint-strong: #4c60b926;
+  --brand-border: #4c60b93b;
+  --brand-shadow: #4c60b9;
+}
+.dark[data-accent='indigo'] {
+  --primary: #9daef2;
+  --primary-foreground: #161d3a;
+  --ring: #9daef2;
+  --brand-ink: #b0bef5;
+  --brand-tint: #9daef229;
+  --brand-tint-strong: #9daef238;
+  --brand-border: #9daef244;
+  --brand-shadow: #9daef2;
 }
 
-.dark[data-accent='violet'] {
-  --primary: oklch(0.78 0.045 295);
-  --primary-foreground: oklch(0.25 0.02 295);
-  --ring: oklch(0.6 0.07 295);
+:root[data-accent='iris'] {
+  --primary: #9463bd;
+  --primary-foreground: #ffffff;
+  --ring: #9463bd;
+  --brand-ink: #724994;
+  --brand-tint: #9463bd1a;
+  --brand-tint-strong: #9463bd26;
+  --brand-border: #9463bd3b;
+  --brand-shadow: #9463bd;
+}
+.dark[data-accent='iris'] {
+  --primary: #c7a0e6;
+  --primary-foreground: #241630;
+  --ring: #c7a0e6;
+  --brand-ink: #d1b0eb;
+  --brand-tint: #c7a0e629;
+  --brand-tint-strong: #c7a0e638;
+  --brand-border: #c7a0e644;
+  --brand-shadow: #c7a0e6;
+}
+
+:root[data-accent='sakura'] {
+  --primary: #c75b91;
+  --primary-foreground: #ffffff;
+  --ring: #c75b91;
+  --brand-ink: #943e6a;
+  --brand-tint: #c75b911a;
+  --brand-tint-strong: #c75b9126;
+  --brand-border: #c75b913b;
+  --brand-shadow: #c75b91;
+}
+.dark[data-accent='sakura'] {
+  --primary: #eca0c4;
+  --primary-foreground: #2e1523;
+  --ring: #eca0c4;
+  --brand-ink: #f1b0cf;
+  --brand-tint: #eca0c429;
+  --brand-tint-strong: #eca0c438;
+  --brand-border: #eca0c444;
+  --brand-shadow: #eca0c4;
+}
+
+:root[data-accent='cocoa'] {
+  --primary: #956b50;
+  --primary-foreground: #ffffff;
+  --ring: #956b50;
+  --brand-ink: #78553e;
+  --brand-tint: #956b501a;
+  --brand-tint-strong: #956b5026;
+  --brand-border: #956b503b;
+  --brand-shadow: #956b50;
+}
+.dark[data-accent='cocoa'] {
+  --primary: #d4ad8f;
+  --primary-foreground: #261b12;
+  --ring: #d4ad8f;
+  --brand-ink: #ddba9f;
+  --brand-tint: #d4ad8f29;
+  --brand-tint-strong: #d4ad8f38;
+  --brand-border: #d4ad8f44;
+  --brand-shadow: #d4ad8f;
+}
+
+:root[data-accent='slate'] {
+  --primary: #637180;
+  --primary-foreground: #ffffff;
+  --ring: #637180;
+  --brand-ink: #4d5966;
+  --brand-tint: #6371801a;
+  --brand-tint-strong: #63718026;
+  --brand-border: #6371803b;
+  --brand-shadow: #637180;
+}
+.dark[data-accent='slate'] {
+  --primary: #b3c0cd;
+  --primary-foreground: #181f26;
+  --ring: #b3c0cd;
+  --brand-ink: #c1cdd8;
+  --brand-tint: #b3c0cd26;
+  --brand-tint-strong: #b3c0cd36;
+  --brand-border: #b3c0cd42;
+  --brand-shadow: #b3c0cd;
 }

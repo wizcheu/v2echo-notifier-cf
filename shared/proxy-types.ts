@@ -5,6 +5,7 @@ export interface HttpProxyConfig {
 }
 
 export interface HttpProxyStatus {
+  gateway_bound: boolean;
   enabled: boolean;
   configured: boolean;
   encryption_ready: boolean;

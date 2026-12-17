@@ -105,7 +105,7 @@ function SidebarMenuLink({ item, hash }: { item: NavItem; hash: string }) {
             <span
               title={item.dotTitle}
               aria-label={item.dotTitle}
-              className="ms-auto size-2 shrink-0 rounded-full bg-[#6C5CE7] dark:bg-[#A79BFA]"
+              className="ms-auto size-2 shrink-0 rounded-full bg-primary"
             />
           ) : null}
         </a>

@@ -1,5 +1,14 @@
 import type { NotificationRecord, NotifierState } from '../../shared/contracts'
+import type { HttpProxyStatus } from '../../shared/proxy-types'
 import type { StatusTone } from '@/components/status-badge'
+
+export function shouldSuggestGateway(
+  proxy: Pick<HttpProxyStatus, 'enabled' | 'gateway_bound'> | null,
+  detail: string
+) {
+  return proxy !== null && !proxy.enabled && !proxy.gateway_bound &&
+    /V2EX.*(?:HTTP 403|被 Cloudflare 拒绝访问|返回人机验证页)/.test(detail)
+}
 
 export const kinds: Record<string, string> = {
   reply: '回复',

@@ -20,6 +20,7 @@ const purpose = "outbound-http-proxy";
 
 function status(row: StoredProxy, env: Env): HttpProxyStatus {
   return {
+    gateway_bound: typeof env.V2EX_EGRESS?.fetch === "function",
     enabled: Boolean(row.enabled),
     configured: Boolean(row.payload),
     encryption_ready: storageReady(env),
